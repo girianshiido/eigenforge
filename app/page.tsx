@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   WORKSHOP_MODULES,
-  instrumentIndex,
   instrumentLevel,
   workshopMasteryMultiplier,
   workshopMasteryThreshold,
@@ -11,20 +10,24 @@ import {
 } from "./game-balance";
 import {
   INSTRUMENTS, INVARIANT_PROTOCOLS, WORKSHOP_CYCLES, basisChangeGain, basisChangeGainCap,
-  basisChangePreview, invariantGain, invariantProductionMultiplier, invariantProtocolCost,
+  basisChangePreview, invariantProductionMultiplier, invariantProtocolCost,
   nextInvariantThreshold, protocolWorkshopCostMultiplier,
   workshopOutput, frontierCycle, protocolUnlockCycle, INHERITED_UNIT_CAPS,
 } from "./game-economy";
 import {
   production, boostedProduction, clickPower, workshopCost, workshopBulkCost, maxAffordableWorkshopQuantity,
-  moduleCost, masteryCost, creditIncome, canAfford, exactWorkshopBulkCost,
+  moduleCost, masteryCost, canAfford, exactWorkshopBulkCost,
   purchaseWorkshop, purchaseModule, purchaseMastery, purchaseProtocol,
-  questionReward, restartEconomy, automaticPurchase,
+  questionReward, restartEconomy, revealCost, ENTRY_DISCOUNT, rebuild, recoverySeconds,
   pendingGate, workshopGateProgress, canOpenWorkshop,
 } from "./economy-state";
+import { changeGameBasis, tickGame, emitCoordinates, anomalyDelay } from "./game-actions";
 import type { Question } from "./question-generator";
+import { PurchasePanel, RebuildDialog, type Plan } from "./purchase-panel";
 import AppActions from "./app-actions";
 import { drawQuestion, finishPractice } from "./adaptive-practice";
+import { StudyDialog } from "./study-dialog";
+import { recordStudy, type Session } from "./study";
 import { GateSteps, LearningPanel } from "./learning-panel";
 import { useDialogFocus } from "./use-dialog-focus";
 import MathExpression from "./math-expression";
@@ -92,6 +95,14 @@ function randomInt(min: number, max: number) {
 
 
 
+function waitLabel(seconds: number) {
+  if (!Number.isFinite(seconds)) return "estimation indisponible";
+  if (seconds < 1) return "immédiat";
+  if (seconds < 60) return Math.ceil(seconds) + " s";
+  const minutes = Math.ceil(seconds / 60);
+  return minutes < 60 ? minutes + " min" : Math.floor(minutes / 60) + " h " + String(minutes % 60).padStart(2, "0");
+}
+
 function protocolEffect(index: number, level: number) {
   if (level === 0) return "Aucun bonus actif";
   if (index === 0) return `Émission manuelle : +${level * 15} %`;
@@ -110,13 +121,6 @@ function protocolEffect(index: number, level: number) {
   return `Anciens ateliers renforcés jusqu’à ${level === 1 ? 25 : 50} unités`;
 }
 
-function anomalyDelay(allTime: number) {
-  const spatialUnlock =
-    INSTRUMENTS[instrumentIndex("spatial-forge")].unlock;
-  const [minimum, maximum] =
-    allTime < spatialUnlock ? [45, 60] : [65, 90];
-  return randomInt(minimum, maximum) * 1000;
-}
 
 function formatMultiplier(value: number) {
   return value.toLocaleString("fr-FR", {
@@ -136,10 +140,12 @@ export default function Home() {
   const [pendingImport, setPendingImport] = useState<GameState | null>(null);
   const importFile = useRef<HTMLInputElement>(null);
   const [hydrated, setHydrated] = useState(false);
+  const [study, setStudy] = useState<Session | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const [answer, setAnswer] = useState<AnswerState | null>(null);
   const [comfort, setComfort] = useState(false);
   const [notice, setNotice] = useState("");
+  const [plan, setPlan] = useState<Plan | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmBasisChange, setConfirmBasisChange] = useState(false);
   const [activeTab, setActiveTab] = useState<GameTab>("network");
@@ -223,25 +229,7 @@ export default function Home() {
     if (!hydrated) return;
     const tick = () => {
       if (document.visibilityState !== "visible") return;
-      setGame((previous) => {
-        const now = Date.now();
-        const { game: advanced } = advanceClock(previous, now);
-        let anomalies = previous.anomalies;
-        let nextAnomalyAt = previous.nextAnomalyAt;
-        if (previous.allTime >= 15 && now >= nextAnomalyAt && anomalies < 3) {
-          anomalies += 1;
-          nextAnomalyAt = now + anomalyDelay(previous.allTime);
-        } else if (anomalies >= 3 && now >= nextAnomalyAt) {
-          nextAnomalyAt = now + 25000;
-        }
-        const updated = {
-          ...advanced,
-          anomalies,
-          nextAnomalyAt,
-          lastTick: now,
-        };
-        return automaticPurchase(updated, now);
-      });
+      setGame(previous => tickGame(previous, Date.now(), Math.random, !plan));
     };
     const timer = window.setInterval(tick, 250);
     document.addEventListener("visibilitychange", tick);
@@ -249,14 +237,14 @@ export default function Home() {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", tick);
     };
-  }, [hydrated]);
+  }, [hydrated, plan]);
 
   useEffect(() => {
     if (!hydrated) return;
     const persist = () => {
       if (session.current) setSaveIssue(session.current.write(latestGame.current));
     };
-    if (game.pendingQuestion || game.questionHistory.shown) persist();
+    if (game.pendingQuestion || game.questionHistory.shown || game.advancedSolved.length || game.finalBest !== null) persist();
     const onVisibility = () => { if (document.hidden) persist(); };
     const onStorage = (event: StorageEvent) => {
       if (event.key === SAVE_KEY || event.key === null) setSaveIssue("conflict");
@@ -271,7 +259,7 @@ export default function Home() {
       window.removeEventListener("pagehide", persist);
       window.removeEventListener("storage", onStorage);
     };
-  }, [hydrated, game.pendingQuestion, game.questionHistory.shown]);
+  }, [hydrated, game.pendingQuestion, game.questionHistory.shown, game.advancedSolved, game.finalBest]);
 
   useEffect(() => {
     if (!notice) return;
@@ -308,19 +296,7 @@ export default function Home() {
       setIsEmitting(true);
       window.setTimeout(() => setIsEmitting(false), 760);
     });
-    setGame((previous) => {
-      const gain = clickPower(previous);
-      const firstAnomaly =
-        previous.anomalies === 0 && previous.allTime < 15 && previous.allTime + gain >= 15;
-      return {
-        ...creditIncome(previous, gain),
-        resonance: Math.min(100, previous.resonance + 9),
-        anomalies: firstAnomaly ? 1 : previous.anomalies,
-        nextAnomalyAt: firstAnomaly
-          ? Date.now() + anomalyDelay(previous.allTime + gain)
-          : previous.nextAnomalyAt,
-      };
-    });
+    setGame(previous => emitCoordinates(previous, Date.now()));
   }
 
   function buyInstrument(index: number, requestedAmount: PurchaseAmount) {
@@ -367,8 +343,9 @@ export default function Home() {
     closeQuestion();
   }
 
-  useDialogFocus(question ? "question" : confirmBasisChange ? "basis" : confirmReset ? "reset" : pendingImport ? "import" : null, () => {
+  useDialogFocus(plan ? "rebuild" : question ? "question" : confirmBasisChange ? "basis" : confirmReset ? "reset" : pendingImport ? "import" : null, () => {
     closeQuestion();
+    setPlan(null);
     setPendingImport(null);
     setConfirmBasisChange(false);
     setConfirmReset(false);
@@ -399,17 +376,7 @@ export default function Home() {
   const unlocked = answer?.gate && game.gateValidations[answer.gate]?.length === 3;
 
   function changeBasis() {
-    setGame((previous) => {
-      const restarted = restartEconomy(previous);
-      if (restarted === previous) return previous;
-      return {
-        ...restarted,
-        pendingQuestion: null,
-        anomalies: 0,
-        lastTick: Date.now(),
-        nextAnomalyAt: Date.now() + 8000,
-      };
-    });
+    setGame(previous => changeGameBasis(previous, Date.now()));
     setConfirmBasisChange(false);
     setActiveTab("network");
     setExpandedWorkshop(null);
@@ -454,16 +421,15 @@ export default function Home() {
   }
 
   const frontier = frontierCycle(game.highestWorkshop);
-  const rawInvariantGain = invariantGain(game.runTotal, frontier, game.frontierResets);
   const invariantGainCap = basisChangeGainCap(frontier);
   const pendingInvariantGain = basisChangeGain(
     game.runTotal,
-    frontier, game.frontierResets,
+    frontier, game.frontierResets, game.guaranteedGain,
   );
   const invariantGainSaturated =
-    rawInvariantGain >= invariantGainCap;
+    pendingInvariantGain >= invariantGainCap;
   const followingInvariantThreshold = nextInvariantThreshold(pendingInvariantGain, frontier, game.frontierResets);
-  const restartPreview = basisChangePreview(game.runTotal, game.totalInvariants, game.protocols, game.instruments, game.highestWorkshop, game.frontierResets);
+  const restartPreview = basisChangePreview(game.runTotal, game.totalInvariants, game.protocols, game.instruments, game.highestWorkshop, game.frontierResets, game.guaranteedGain);
   const currentInvariantMultiplier = restartPreview.currentMultiplier;
   const futureInvariantMultiplier = restartPreview.futureMultiplier;
   const startingProduction = pendingInvariantGain > 0 ? production(restartEconomy(game)) : 0;
@@ -480,6 +446,15 @@ export default function Home() {
   const nextWorkshopIndex = game.instruments.findIndex((count) => count === 0);
   const nextWorkshop =
     nextWorkshopIndex >= 0 ? INSTRUMENTS[nextWorkshopIndex] : null;
+  const nextUnlock = nextWorkshop ? revealCost(game, nextWorkshopIndex) : 0;
+  const entryProgress = frontier < WORKSHOP_CYCLES.length && (
+    <p className="entry-progress">
+      Cycle {frontier} · {game.entryTasks.length}/3 types d’exercices réussis.
+      {game.entryTasks.length === 3
+        ? ` Remise acquise : −${ENTRY_DISCOUNT} % sur le seuil et la première unité du cycle ${frontier+1}.`
+        : ` Réussissez trois types différents dans ce cycle, sans limite de temps, pour réduire de ${ENTRY_DISCOUNT} % le seuil et le prix de la première unité du cycle ${frontier+1}.`}
+    </p>
+  );
   const missionNumber = Math.min(
     INSTRUMENTS.length + 1,
     game.instruments.reduce((sum, item) => sum + (item > 0 ? 1 : 0), 0) + 1,
@@ -503,13 +478,13 @@ export default function Home() {
             text: `Réussissez trois exercices distincts dans au moins deux ateliers du cycle précédent : ${workshopGateProgress(game, nextWorkshopIndex)}/3 validés. Les validations restent acquises après un changement de base.`,
             progress: workshopGateProgress(game, nextWorkshopIndex) / 3 * 100,
           }
-      : nextWorkshop && game.allTime < nextWorkshop.unlock
+      : nextWorkshop && game.allTime < nextUnlock
         ? {
             title: `Révéler ${nextWorkshop.name}`,
-            text: `Atteignez ${formatNumber(nextWorkshop.unlock)} coordonnées cumulées pour ouvrir cet atelier.`,
+            text: `Atteignez ${formatNumber(nextUnlock)} coordonnées cumulées pour ouvrir cet atelier.`,
             progress: Math.min(
               100,
-              (game.allTime / nextWorkshop.unlock) * 100,
+              (game.allTime / nextUnlock) * 100,
             ),
           }
         : nextWorkshop
@@ -523,12 +498,9 @@ export default function Home() {
               ),
             }
           : {
-              title: "Préparer un changement de base",
-              text: "Renforcez les ateliers et stabilisez les anomalies.",
-              progress: Math.min(
-                100,
-                (game.runTotal / nextInvariantThreshold(0, frontier, game.frontierResets)) * 100,
-              ),
+              title: "Réseau achevé",
+              text: "Retrouvez votre bilan et l’épreuve finale facultative dans l’Atlas. Vous pouvez continuer à développer le réseau.",
+              progress: 100,
             };
 
   return (
@@ -896,6 +868,10 @@ export default function Home() {
             </div>
           </div>
 
+          {entryProgress}
+          {activeTab === "instruments" && <PurchasePanel game={game} onPlan={setPlan}
+            onReserve={reservePercent => setGame(previous => ({ ...previous, reservePercent }))} />}
+
           <nav
             className="workshop-cycle-navigation"
             aria-label="Cycles d’ateliers"
@@ -1034,7 +1010,7 @@ export default function Home() {
                       const lockedDescription = !prerequisiteOwned
                         ? `Nécessite d’abord ${INSTRUMENTS[index - 1].name}.`
                         : gateProgress < 3 ? `Validez trois types de questions du cycle précédent (${gateProgress}/3).`
-                        : `Se révèle à ${formatNumber(instrument.unlock)} coordonnées cumulées.`;
+                        : `Se révèle à ${formatNumber(revealCost(game, index))} coordonnées cumulées.`;
                       return (
                         <article
                           className={[
@@ -1124,7 +1100,7 @@ export default function Home() {
                                     {unlocked
                                       ? formatNumber(cost)
                                       : prerequisiteOwned
-                                        ? gateProgress < 3 ? `${gateProgress}/3 questions` : formatNumber(instrument.unlock)
+                                        ? gateProgress < 3 ? `${gateProgress}/3 questions` : formatNumber(revealCost(game, index))
                                         : "—"}
                                     {prerequisiteOwned && gateProgress >= 3 && <em> coord.</em>}
                                   </strong>
@@ -1312,6 +1288,7 @@ export default function Home() {
             {pendingGate(game) && <span>Frontière du cycle {pendingGate(game)} : {game.gateValidations[pendingGate(game)!]?.length ?? 0}/3 types de questions validés dans le cycle précédent.</span>}
           </div>
 
+          {entryProgress}
           <div className="anomaly-workspace">
             <section className={`anomaly-card ${game.anomalies > 0 ? "ready" : ""}`}>
               <div className="anomaly-orbit" aria-hidden="true">
@@ -1378,7 +1355,8 @@ export default function Home() {
             </div>
           </div>
 
-          {activeTab === "atlas" && <LearningPanel history={game.questionHistory} highest={game.highestWorkshop} />}
+          {activeTab === "atlas" && <LearningPanel history={game.questionHistory} highest={game.highestWorkshop}
+            solved={game.advancedSolved} best={game.finalBest} start={setStudy} />}
           <div className="atlas-layout">
           <section className="mastery-section">
             <div className="subheading">
@@ -1444,8 +1422,9 @@ export default function Home() {
                         Math.max(0, followingInvariantThreshold - game.runTotal),
                       )} coordonnées`}
                 </span>
-                <span className="basis-detail">Cycle {frontier} · plafond : +{formatCount(invariantGainCap)} invariants</span>
-                <span className="basis-detail">Même frontière : les seuils doublent à chaque redémarrage. Ouvrir un nouveau cycle remet cette pénalité à zéro.</span>
+                <span className="basis-detail">Cycle {frontier} · changement n° {game.frontierResets + 1} · plafond : +{formatCount(invariantGainCap)} invariants</span>
+                {pendingInvariantGain > 0 && <span className="basis-detail">Gain garanti jusqu’au changement de base, même si vous ouvrez un autre cycle.</span>}
+                <span className="basis-detail">Au même cycle, les seuils passent à ×2 pour le deuxième changement, puis ×16 pour le troisième. Ils doublent ensuite. Un nouveau cycle rétablit les seuils de base.</span>
               </div>
             </div>
             <button
@@ -1567,6 +1546,9 @@ export default function Home() {
 
       {notice && <div className="toast" role="status">{notice}</div>}
 
+      {study && <StudyDialog session={study} close={() => setStudy(null)}
+        record={(step, answers) => setGame(previous => recordStudy(previous, study, step, answers))} />}
+
       {question && (
         <div className="modal-backdrop" role="presentation">
           <section
@@ -1651,6 +1633,11 @@ export default function Home() {
         </div>
       )}
 
+      {plan && <RebuildDialog game={game} plan={plan} close={() => setPlan(null)} confirm={() => {
+        setGame(previous => rebuild(previous, plan));
+        setPlan(null);
+      }} />}
+
       {confirmBasisChange && (
         <div className="modal-backdrop" role="presentation">
           <section
@@ -1686,9 +1673,10 @@ export default function Home() {
             </div>
 
             <div className="basis-restart-summary">
-              <strong>+{formatDecimal(restartPreview.productionIncrease, 1)} % de production et d’émission, à ateliers identiques</strong>
+              <strong>Maintenant : +{pendingInvariantGain} invariant{pendingInvariantGain > 1 ? "s" : ""} garanti{pendingInvariantGain > 1 ? "s" : ""} · +{formatDecimal(restartPreview.productionIncrease, 1)} % de production et d’émission, à ateliers identiques</strong>
               <span>Au démarrage : {restartPreview.retainedCount} ateliers connus, avec jusqu’à {restartPreview.unitCap} unité{restartPreview.unitCap > 1 ? "s" : ""} chacun, sans dépasser ce qui était déjà construit. Aucun atelier inédit n’est offert.</span>
               <span>Production au redémarrage : {formatNumber(startingProduction)}/s, avant reconstruction des unités et des modules.</span>
+              <span>Retour à 80 % de la production actuelle : {confirmBasisChange && waitLabel(recoverySeconds(game))}. Estimation hors boost, en réinvestissant la production passive dans les ateliers les plus productifs, sans réserve ni nouveau principe.</span>
               {restartPreview.reconstructionDiscount > 0 && (
                 <span>Premiers achats : −{restartPreview.reconstructionDiscount} % sur les dix premières unités de chaque atelier archivé.</span>
               )}
@@ -1742,16 +1730,16 @@ export default function Home() {
 
             {!invariantGainSaturated && (
               <p className="basis-wait-option">
-                En produisant encore {formatNumber(Math.max(0, followingInvariantThreshold - game.runTotal))} coordonnées avant de changer de base : +{formatCount(pendingInvariantGain + 1)} invariants, puis ×{formatDecimal(extraInvariantPreview, 2)} de puissance permanente (+{formatDecimal(100 * (extraInvariantPreview / currentInvariantMultiplier - 1), 1)} %).
+                Au palier suivant ({waitLabel((followingInvariantThreshold - game.runTotal) / production(game))} au rythme actuel hors boost) : en produisant encore {formatNumber(Math.max(0, followingInvariantThreshold - game.runTotal))} coordonnées avant de changer de base : +{formatCount(pendingInvariantGain + 1)} invariants, puis ×{formatDecimal(extraInvariantPreview, 2)} de puissance permanente (+{formatDecimal(100 * (extraInvariantPreview / currentInvariantMultiplier - 1), 1)} %).
               </p>
             )}
             {invariantGainSaturated && (
-              <p className="basis-wait-option">Plafond atteint : +{formatCount(invariantGainCap)} invariant{invariantGainCap > 1 ? "s" : ""}. Attendre avant de changer de base ne rapporte plus d’invariants supplémentaires.</p>
+              <p className="basis-wait-option">Plafond atteint : +{formatCount(invariantGainCap)} invariant{invariantGainCap > 1 ? "s" : ""}. {frontier < WORKSHOP_CYCLES.length ? "Seule l’ouverture du cycle suivant peut relever ce plafond." : "C’est le plafond du dernier cycle."}</p>
             )}
 
             <p className="basis-modal-note">
               Le plafond dépend du cycle le plus avancé : numéro du cycle + 1.
-              À la même frontière, les seuils doublent après chaque changement ;
+              Dans un même cycle, les seuils passent de ×1 à ×2, puis à ×16 au troisième changement. Ils doublent ensuite ;
               ouvrir un nouveau cycle remet cette pénalité à zéro.
               Les points gagnés renforcent durablement la production et l’émission,
               même après leur dépense. Les changements de base réguliers sont

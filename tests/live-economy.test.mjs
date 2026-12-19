@@ -29,7 +29,7 @@ test("playable V2 uses the simulated prices, outputs, protocol costs and gates",
   for (const frontier of [1, 3, 8, 17]) for (let repeats = 0; repeats < 4; repeats++) {
     for (const ratio of [1, 3, 7, 1000]) {
       const run = invariantReference(frontier) * ratio;
-      assert.equal(basisChangeGain(run, frontier, repeats), REVISED_ECONOMY.gain(run, frontier, repeats));
+      assert.equal(basisChangeGain(run, frontier, repeats), REVISED_ECONOMY.gain(run, frontier, repeats >= 2 ? repeats + 2 : repeats));
     }
     assert.equal(basisChangeGain(nextInvariantThreshold(0, frontier, repeats), frontier, repeats), 1);
   }

@@ -1,8 +1,8 @@
-import { restorePending } from "./adaptive-practice.ts";
+import { restorePending, workshopRoutes } from "./adaptive-practice.ts";
 import type { Question } from "./question-generator.ts";
-import { INSTRUMENTS, INVARIANT_PROTOCOLS } from "./game-economy.ts";
+import { INSTRUMENTS, INVARIANT_PROTOCOLS, frontierCycle, basisChangeGain } from "./game-economy.ts";
 import { LEGACY_INSTRUMENT_IDS, INVARIANT_PROTOCOLS as LEGACY_PROTOCOLS, WORKSHOP_MODULES, legacyWorkshopModules, workshopMasteryThreshold } from "./game-balance.ts";
-import { restoreWallet } from "./economy-state.ts";
+import { restoreWallet, type PurchaseRecord } from "./economy-state.ts";
 import { emptyPracticeHistory, restorePracticeHistory, type PracticeHistory } from "./question-review.ts";
 type Sector = "vectors" | "bases" | "applications" | "matrices";
 
@@ -20,6 +20,8 @@ export type GameState = {
   mastery: Record<Sector, number>;
   pendingQuestion: Question | null;
   questionHistory: PracticeHistory;
+  advancedSolved: string[];
+  finalBest: number | null;
   correctAnswers: number;
   anomalies: number;
   nextAnomalyAt: number;
@@ -29,6 +31,11 @@ export type GameState = {
   protocols: number[];
   highestWorkshop: number;
   archivedHighest: number;
+  guaranteedGain: number;
+  entryTasks: string[];
+  archivedUnits: number[];
+  reservePercent: number;
+  purchaseHistory: PurchaseRecord[];
   frontierResets: number;
   gateValidations: Record<string, string[]>;
   streak: number;
@@ -54,6 +61,8 @@ export const INITIAL_STATE: GameState = {
   mastery: { vectors: 0, bases: 0, applications: 0, matrices: 0 },
   pendingQuestion: null,
   questionHistory: emptyPracticeHistory(),
+  advancedSolved: [],
+  finalBest: null,
   correctAnswers: 0,
   anomalies: 0,
   nextAnomalyAt: 0,
@@ -63,6 +72,11 @@ export const INITIAL_STATE: GameState = {
   protocols: INVARIANT_PROTOCOLS.map(() => 0),
   highestWorkshop: -1,
   archivedHighest: -1,
+  guaranteedGain: 0,
+  entryTasks: [],
+  archivedUnits: INSTRUMENTS.map(() => 0),
+  reservePercent: 20,
+  purchaseHistory: [],
   frontierResets: 0,
   gateValidations: {},
   streak: 0,
@@ -138,14 +152,36 @@ export function restoreState(raw: string | null): GameState {
       for (let level = INVARIANT_PROTOCOLS[i].maxLevel; level < oldLevel; level++) amount += p.baseCost + p.costStep * level;
       return sum + amount;
     }, 0);
+    const highestWorkshop = Math.max(instruments.findLastIndex(n => n > 0),
+      Number.isFinite(saved.highestWorkshop) ? Math.min(67, Math.floor(saved.highestWorkshop!)) : -1);
+    const cycle = frontierCycle(highestWorkshop);
+    const repeats = saved.saveVersion === 3 && Number.isSafeInteger(saved.frontierResets)
+      ? Math.max(0, saved.frontierResets!) : 0;
+    // Keep an already advertised V2 gain on the first load under the new scale.
+    const legacyQuote = saved.saveVersion === 3 && saved.guaranteedGain === undefined && repeats >= 2
+      && Number.isFinite(saved.runTotal) ? basisChangeGain(saved.runTotal! / 2 ** repeats, cycle) : 0;
+    const entryTasks = Array.isArray(saved.entryTasks) ? [...new Set(saved.entryTasks.filter(key =>
+      workshopRoutes.some(r => r.key === key && frontierCycle(r.index) === cycle && instruments[r.index] > 0)
+    ))].slice(0, 3) : [];
     return {
       ...INITIAL_STATE,
       ...saved,
       saveVersion: 3,
       ...restoreWallet(saved),
-      highestWorkshop: Math.max(instruments.findLastIndex(n => n > 0), Number.isFinite(saved.highestWorkshop) ? Math.min(67, Math.floor(saved.highestWorkshop!)) : -1),
+      highestWorkshop, entryTasks,
+      guaranteedGain: saved.saveVersion === 3 && Number.isSafeInteger(saved.guaranteedGain)
+        ? Math.max(0, Math.min(cycle + 1, saved.guaranteedGain!)) : legacyQuote,
+      reservePercent: [0,20,50,100].includes(saved.reservePercent!) ? saved.reservePercent! : 20,
+      archivedUnits: INSTRUMENTS.map(w => {
+        const n = saved.archivedUnits?.[savedIndexById.get(w.id) ?? -1];
+        return Number.isSafeInteger(n) ? Math.min(10000, Math.max(0, n!)) : 0;
+      }),
+      purchaseHistory: Array.isArray(saved.purchaseHistory) ? saved.purchaseHistory.filter(p =>
+        p && ["units","module","rebuild"].includes(p.kind) && Number.isInteger(p.index)
+        && p.index >= 0 && p.index < INSTRUMENTS.length && Number.isSafeInteger(p.count) && p.count > 0
+        && typeof p.cost === "string" && /^\d{1,309}$/.test(p.cost)).slice(0,5) : [],
       archivedHighest: Number.isFinite(saved.archivedHighest) ? Math.max(-1, Math.min(67, Math.floor(saved.archivedHighest!))) : -1,
-      frontierResets: saved.saveVersion === 3 ? Math.max(0, Math.floor(Number(saved.frontierResets) || 0)) : 0,
+      frontierResets: repeats,
       gateValidations: Object.fromEntries([4, 8, 12, 15, 17].map(c => [c,
         Array.isArray(saved.gateValidations?.[c]) ? [...new Set(saved.gateValidations[c].filter(x => typeof x === "string"))].slice(0, 3) : [],
       ])),
@@ -175,6 +211,11 @@ export function restoreState(raw: string | null): GameState {
       },
       pendingQuestion: saved.anomalies && saved.anomalies >= 1 ? restorePending(saved.pendingQuestion, instruments) : null,
       questionHistory: restorePracticeHistory(saved.questionHistory),
+      advancedSolved: INSTRUMENTS.slice(0, highestWorkshop + 1)
+        .filter(w => Array.isArray(saved.advancedSolved) && saved.advancedSolved.includes(w.id))
+        .map(w => w.id),
+      finalBest: highestWorkshop === INSTRUMENTS.length - 1 && [0,1,2,3].includes(saved.finalBest!)
+        ? saved.finalBest! : null,
       correctAnswers: Number.isFinite(saved.correctAnswers) ? Math.max(0, Math.floor(saved.correctAnswers ?? 0)) : 0,
       anomalies: Math.min(3, Math.max(0, Math.floor(Number(saved.anomalies) || 0))),
       resonance: Math.min(100, Math.max(0, Number(saved.resonance) || 0)),

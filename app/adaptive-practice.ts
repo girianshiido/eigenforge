@@ -3,7 +3,7 @@ import { applyEconomicAnswer, eligibleGateTask, pendingGate } from "./economy-st
 import { WORKSHOP_TASKS, WORKSHOP_EXERCISE_FAMILIES, LEGACY_EXERCISE_FAMILIES, legacyRoutes, legacyQuestion, type Question } from "./question-generator.ts";
 import { recallWeight, skillKey, variantOf, recordQuestionAnswer, type PracticeHistory } from "./question-review.ts";
 
-type Route = {
+export type Route = {
   index: number; key: string; label: string; workshop?: string; task: string;
   sector: Question["sector"]; recall?: string;
   generate: (dimension: number, history: PracticeHistory) => Question;
@@ -18,7 +18,7 @@ export const workshopRoutes: Route[] = WORKSHOP_EXERCISE_FAMILIES.flatMap(f => {
     generate: () => f.generateTask!(t.id),
   }));
 });
-const routes: Route[] = [...workshopRoutes, ...LEGACY_EXERCISE_FAMILIES.flatMap(f =>
+export const routes: Route[] = [...workshopRoutes, ...LEGACY_EXERCISE_FAMILIES.flatMap(f =>
   legacyRoutes(f.id).map(t => ({
     index: f.minInstrument, key: "legacy:" + f.id + "/" + t.id,
     task: t.id, label: f.label, sector: f.sector, recall: t.recallKey,

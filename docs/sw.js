@@ -1,4 +1,4 @@
-const CACHE_NAME = "eigenforge-f5fe7cda4235133d0339";
+const CACHE_NAME = "eigenforge-6bd7109a6f0539c7e495";
 const PRECACHE = [
   "/eigenforge/",
   "/eigenforge/index.html",
@@ -8,10 +8,10 @@ const PRECACHE = [
   "/eigenforge/apple-touch-icon.png",
   "/eigenforge/icon-192.png",
   "/eigenforge/icon-512.png",
-  "/eigenforge/assets/exercises-B1zpSfjt.js",
-  "/eigenforge/assets/game-BRE0ymX5.js",
-  "/eigenforge/assets/globals-CG1Yqgb2.css",
-  "/eigenforge/assets/globals-DNZq3lbK.js"
+  "/eigenforge/assets/exercises-CPKeNY06.js",
+  "/eigenforge/assets/game-0SUk009J.js",
+  "/eigenforge/assets/globals-D1BD4ij-.css",
+  "/eigenforge/assets/globals-VvjOcuS1.js"
 ];
 
 self.addEventListener("install", (event) => {

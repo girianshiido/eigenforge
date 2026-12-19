@@ -9,6 +9,8 @@ import {
   type Question,
   type Sector,
 } from "./question-generator";
+import { advanced } from "./workshop-exercises/advanced";
+import { advancedQuestion } from "./study";
 import MathExpression from "./math-expression";
 import ThemeToggle from "./theme-toggle";
 import { useInteractionGuards } from "./use-interaction-guards";
@@ -48,7 +50,12 @@ function makeQuestion(
   const selectedFamily = EXERCISE_FAMILIES.find(
     (family) => family.id === familyId,
   );
+  if (familyId === "advanced") {
+    const pool = WORKSHOP_EXERCISE_FAMILIES.filter(f => sector === "all" || f.sector === sector);
+    return advancedQuestion(pool[Math.floor(Math.random() * pool.length)].minInstrument);
+  }
   if (selectedFamily) {
+    if (taskId === "advanced") return advancedQuestion(selectedFamily.minInstrument);
     if (taskId !== "all" && selectedFamily.generateTask) return selectedFamily.generateTask(taskId);
     return selectedFamily.generate(dimension, history);
   }
@@ -185,7 +192,7 @@ export default function ExerciseLab() {
         </div>
         <div className="lab-catalog-count" aria-label={`${WORKSHOP_EXERCISE_FAMILIES.length} ateliers et ${WORKSHOP_TASK_COUNT} types de questions`}>
           <strong>{WORKSHOP_EXERCISE_FAMILIES.length}</strong>
-          <span>ateliers · {WORKSHOP_TASK_COUNT} tâches<br />+ entraînements transversaux</span>
+          <span>ateliers · {WORKSHOP_TASK_COUNT} tâches<br />+ {WORKSHOP_EXERCISE_FAMILIES.length} approfondissements</span>
         </div>
       </section>
 
@@ -224,6 +231,7 @@ export default function ExerciseLab() {
                 onChange={(event) => selectFamily(event.target.value)}
               >
                 <option value="all">Mélange automatique</option>
+                <option value="advanced">Approfondissements du domaine</option>
                 {WORKSHOP_CYCLES.map(cycle => (
                   <optgroup label={`Cycle ${cycle.number} · ${cycle.title}`} key={cycle.id}>
                     {visibleFamilies.filter(family => family.cycleId === cycle.id).map(family => (
@@ -245,6 +253,7 @@ export default function ExerciseLab() {
                 <span>Tâche de l’atelier</span>
                 <select value={taskId} onChange={event => selectTask(event.target.value)}>
                   <option value="all">Mélanger les {selectedFamily.tasks.length} tâches</option>
+                  {selectedFamily.workshopId && <option value="advanced">Approfondir · {advanced[selectedFamily.workshopId].label}</option>}
                   {selectedFamily.tasks.map(task => <option key={task.id} value={task.id}>{task.label}</option>)}
                 </select>
               </label>
@@ -253,7 +262,9 @@ export default function ExerciseLab() {
               <p className="lab-family-description">
                 <MathExpression
                   text={
-                    EXERCISE_FAMILIES.find(
+                    familyId === "advanced" || taskId === "advanced"
+                      ? "Défis facultatifs, indépendants du parcours de base."
+                      : EXERCISE_FAMILIES.find(
                       (family) => family.id === familyId,
                     )?.description ?? ""
                   }

@@ -56,20 +56,22 @@ export const cycleForIndex = (i: number) => Math.max(1, Math.floor(i / 4) + 1);
 export const frontierCycle = (highest: number) => cycleForIndex(highest);
 export const invariantReference = (c: number) => Math.max(100_000, INSTRUMENTS[(c - 1) * 4].baseCost);
 export const basisChangeGainCap = (c: number) => c + 1;
+// One additional step at the third reset, then ordinary doubling resumes.
+export const repeatScale = (repeats: number) => 2 ** repeats * (repeats >= 2 ? 4 : 1);
 export function invariantGain(total: number, c: number, repeats = 0) {
-  return Math.floor(Math.log2(1 + Math.max(0, total) / invariantReference(c) / 2 ** repeats));
+  return Math.floor(Math.log2(1 + Math.max(0, total) / invariantReference(c) / repeatScale(repeats)));
 }
-export function basisChangeGain(total: number, c: number, repeats = 0) {
-  return Math.min(c + 1, invariantGain(total, c, repeats));
+export function basisChangeGain(total: number, c: number, repeats = 0, guaranteed = 0) {
+  return Math.min(basisChangeGainCap(c), Math.max(guaranteed, invariantGain(total, c, repeats)));
 }
 export function nextInvariantThreshold(gain: number, c: number, repeats = 0) {
-  return invariantReference(c) * (2 ** (gain + 1) - 1) * 2 ** repeats;
+  return invariantReference(c) * (2 ** (gain + 1) - 1) * repeatScale(repeats);
 }
 export function reconstructionCostMultiplier(index: number, owned: number, level: number, archivedHighest = -1) {
   return index >= 0 && index <= archivedHighest && owned < 10 ? 1 - 0.12 * Math.min(4, Math.max(0, level)) : 1;
 }
-export function basisChangePreview(total: number, earned: number, p: readonly number[], owned: readonly number[], highest: number, repeats = 0) {
-  const gained = basisChangeGain(total, frontierCycle(highest), repeats);
+export function basisChangePreview(total: number, earned: number, p: readonly number[], owned: readonly number[], highest: number, repeats = 0, guaranteed = 0) {
+  const gained = basisChangeGain(total, frontierCycle(highest), repeats, guaranteed);
   const currentMultiplier = invariantProductionMultiplier(earned);
   const futureMultiplier = invariantProductionMultiplier(earned + gained);
   const unitCap = INHERITED_UNIT_CAPS[p[5] ?? 0];

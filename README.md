@@ -21,9 +21,11 @@ linéaire des classes préparatoires MPSI et MP.
   successives aux niveaux 200, 400, 800… et achats groupés 1, 10, 25 ou Max ;
 - résonance, maîtrise et changement de base avec aperçu des pertes, éléments
   conservés et multiplicateur obtenu ;
-- six principes permanents à renforcer avec les invariants : production
-  manuelle ou passive, prix des ateliers, résonance, anomalies et héritage
-  d’ateliers dimensionnels entre deux cycles ;
+- neuf principes permanents : émission, production, prix, résonance, anomalies,
+  héritage, reconstruction et deux automatismes ;
+- gain garanti entre deux changements de base, remise d’entrée après trois
+  types d’exercices réussis, réserve et reconstruction groupée dans les ateliers ;
+  voir [les règles et simulations du troisième chantier](REEQUILIBRAGE.md) ;
 - onze cycles MPSI : construction de l’espace, familles et bases, sous-espaces,
   applications linéaires, endomorphismes, formes et affine, représentations
   matricielles, systèmes et Gauss, changements de bases, déterminants puis
@@ -46,8 +48,19 @@ linéaire des classes préparatoires MPSI et MP.
   par blocs et les valeurs propres, débloquées avec la Chambre spectrale MP ;
 - déblocage progressif des exercices de réduction : chaque atelier MP ajoute
   sa propre famille au générateur au lieu d’ouvrir tout le chapitre d’un coup ;
-- trente-cinq familles paramétriques partagées par le jeu et le laboratoire,
-  dont quatre nouvelles familles euclidiennes débloquées atelier par atelier ;
+- 340 tâches de base (cinq par atelier), 68 défis facultatifs et des
+  entraînements transversaux. Dans l’exerciceur, choisir « Approfondissements
+  du domaine » ou la tâche « Approfondir » d’un atelier ;
+- bilan dans l’Atlas : ouverture des ateliers, réussites et confirmations
+  distinctes. Les séances ciblées proposent jusqu’à cinq tâches inédites,
+  à revoir ou prêtes à confirmer, globalement ou par cycle. Un clic sur
+  une tâche permet aussi de la reprendre seule. Le bilan évolue sans
+  récompense économique, consommation d’anomalie ni validation de frontière ;
+- parcours mathématique validé quand les 340 tâches sont confirmées. Après
+  construction du dernier atelier, une épreuve facultative en trois étapes
+  (symétrie, base propre orthonormée, positivité) reste rejouable, y compris
+  après un changement de base. Le meilleur score et les défis réussis sont
+  enregistrés dans la partie ; l’exerciceur reste indépendant ;
 - variantes de diagonalisation et trigonalisation fondées sur les bases
   propres, le corps de base et les formes triangulaires, sans dépendre
   systématiquement du seul polynôme caractéristique ;
@@ -61,9 +74,9 @@ linéaire des classes préparatoires MPSI et MP.
 - navigation par onglets Réseau, Instruments, Anomalies et Atlas, avec barre
   inférieure sur téléphone et tablette en portrait ;
 - sauvegarde locale versionnée et gains hors ligne plafonnés à deux heures ;
-- progression simulée jusqu’au dix-septième cycle, atteint autour de 34 heures
-  dans le modèle actif, avec une croissance de production légèrement plus
-  lente que celle des coûts pour limiter l’emballement de fin de partie ;
+- [simulations jusqu’au 68ᵉ atelier](REEQUILIBRAGE.md), dont 16 h 09
+  pour le profil régulier (graine 42), sans présumer du temps nécessaire
+  pour maîtriser les exercices ;
 - installation comme application sur Android et iOS, avec icônes dédiées et
   cache hors ligne ;
 - interface responsive pour ordinateur et téléphone.

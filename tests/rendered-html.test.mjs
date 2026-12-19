@@ -390,13 +390,13 @@ test("turns invariants into a permanent post-basis progression", async () => {
 
   assert.match(page, /Principes permanents/);
   assert.match(page, /buyProtocol/);
-  assert.match(page, /restartEconomy\(previous\)/);
+  assert.match(page, /changeGameBasis\(previous/);
   assert.match(page, /basisChangePreview/);
   assert.match(page, /invariantProductionMultiplier/);
   assert.match(page, /basisChangeGain/);
   assert.match(page, /Résonance saturée · changez de base/);
   assert.match(page, /Le plafond dépend du cycle le plus avancé/);
-  assert.match(page, /les seuils doublent après chaque changement/);
+  assert.match(page, /×16 au troisième changement/);
   assert.doesNotMatch(page, /accordent chacun \+15 %/);
   assert.match(balance, /name: "Principe d’homogénéité"/);
   assert.match(balance, /name: "Base héritée"/);

@@ -7,7 +7,7 @@ import { maps } from "./maps.ts";
 import { matrices } from "./matrices.ts";
 import { reduction } from "./reduction.ts";
 import { euclidean } from "./euclidean.ts";
-import { notation, type Task, type WorkshopTasks } from "./core.ts";
+import { notation, type Draft, type Task, type WorkshopTasks } from "./core.ts";
 
 export const WORKSHOP_TASKS: WorkshopTasks = { ...foundations, ...maps, ...matrices, ...reduction, ...euclidean };
 export const WORKSHOP_TASK_COUNT = Object.values(WORKSHOP_TASKS).reduce((total, tasks) => total + tasks.length, 0);
@@ -36,22 +36,7 @@ export const WORKSHOP_EXERCISE_FAMILIES: readonly ExerciseFamily[] = INSTRUMENTS
   function generateTask(taskId: string): Question {
     const task = tasks.find(task => task.id === taskId);
     if (!task) throw new Error(`Tâche inconnue : ${workshop.id}/${taskId}`);
-    const draft = task.generate();
-    return {
-      id: `${workshop.id}/${task.id}/${Date.now()}-${Math.floor(Math.random() * 1000000)}`,
-      workshopId: workshop.id,
-      taskKind: task.id,
-      recallKey: task.recall ? `workshop:${workshop.id}:${task.id}` : undefined,
-      sector,
-      eyebrow: `${workshop.program} · ${workshop.sector} · ${task.label}`,
-      prompt: notation(draft.prompt),
-      formula: notation(draft.formula),
-      choices: shuffled([{ text: notation(draft.answer), correct: true }, ...draft.wrong.map(text => ({ text: notation(text), correct: false }))]),
-      explanation: notation(draft.explanation),
-      geometry: "",
-      trap: "",
-      audit: draft.audit,
-    };
+    return workshopQuestion(index, task, task.generate());
   }
   return {
     id: `workshop-${workshop.id}`,
@@ -67,3 +52,23 @@ export const WORKSHOP_EXERCISE_FAMILIES: readonly ExerciseFamily[] = INSTRUMENTS
     generate: (_dimension: number, history?: PracticeHistory) => generateTask(selectTask(workshop.id, tasks, history).id),
   };
 });
+
+export function workshopQuestion(index: number, task: Pick<Task, "id" | "label" | "recall">, draft: Draft): Question {
+  const workshop = INSTRUMENTS[index];
+  const sector = sectorFor(index);
+  return {
+    id: `${workshop.id}/${task.id}/${Date.now()}-${Math.floor(Math.random() * 1000000)}`,
+    workshopId: workshop.id,
+    taskKind: task.id,
+    recallKey: task.recall ? `workshop:${workshop.id}:${task.id}` : undefined,
+    sector,
+    eyebrow: `${workshop.program} · ${workshop.sector} · ${task.label}`,
+    prompt: notation(draft.prompt),
+    formula: notation(draft.formula),
+    choices: shuffled([{ text: notation(draft.answer), correct: true }, ...draft.wrong.map(text => ({ text: notation(text), correct: false }))]),
+    explanation: notation(draft.explanation),
+    geometry: "",
+    trap: "",
+    audit: draft.audit,
+  };
+}

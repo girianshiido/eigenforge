@@ -5605,3 +5605,115 @@ footer {
 .app-shell[data-comfort="true"] .answer-grid button { font-size: 19px; }
 .app-shell[data-comfort="true"] .formula-card { font-size: clamp(20px, 3vw, 26px); }
 .app-shell[data-comfort="true"] .save-controls button[aria-pressed] { border-color: var(--cyan); }
+
+.entry-progress, .purchase-panel {
+  margin: 0 0 16px;
+  color: var(--ivory-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.purchase-panel {
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+}
+.purchase-panel summary {
+  padding-block: 12px;
+  color: var(--cyan);
+  cursor: pointer;
+  font-weight: 700;
+}
+.purchase-panel p, .purchase-panel button, .purchase-panel ol { margin-bottom: 12px; }
+.purchase-panel label, .purchase-panel li, .rebuild-dialog li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 6px 0;
+  gap: 12px;
+}
+.purchase-panel label { flex-wrap: wrap; align-items: center; }
+.purchase-panel button, .purchase-panel select, .rebuild-dialog button {
+  padding: 9px 14px;
+  min-height: 44px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--ivory);
+  background: var(--ink-raised);
+}
+.purchase-panel button:enabled, .rebuild-dialog button:last-child { border-color: var(--copper); }
+.purchase-panel button:disabled { opacity: 0.65; }
+.purchase-panel li, .rebuild-dialog li { border-top: 1px solid var(--line); font-size: 14px; }
+.purchase-panel li strong, .rebuild-dialog li strong { white-space: nowrap; }
+.rebuild-dialog { width: min(540px, 100%); text-align: left; }
+.rebuild-dialog > p {
+  margin: 10px 0;
+  color: var(--ivory-muted);
+  font-size: 14px;
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.rebuild-dialog ol { max-height: 35dvh; overflow-y: auto; }
+.rebuild-dialog > div { flex-wrap: wrap; }
+@media (max-width: 540px) {
+  .rebuild-dialog { padding: 16px; }
+  .rebuild-dialog button { flex: 1 1 auto; }
+}
+
+.study-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 8px;
+  margin: 14px 0;
+}
+.study-stats > div, .study-final {
+  border: 1px solid var(--line);
+  padding: 12px;
+  border-radius: 10px;
+}
+.study-stats strong {
+  display: block;
+  font: 24px Georgia, serif;
+  color: var(--cyan);
+}
+.study-final { border-color: var(--copper); }
+.study-final h4 { margin-top: 0; }
+.learning-panel button {
+  min-height: 44px;
+  padding: 9px 12px;
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  color: var(--ivory);
+  text-align: left;
+}
+.learning-panel .skill-row {
+  width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  border-color: transparent;
+  border-bottom-color: var(--line);
+}
+.learning-panel .deep-task { color: var(--cyan); }
+.learning-panel button:hover, .learning-panel button:focus-visible { border-color: var(--copper); }
+.study-dialog .question-actions { margin-top: 8px; }
+.study-dialog .correction { overflow-wrap: anywhere; }
+.study-dialog .correction-block p { margin: 10px 0; }
+@media (max-width: 530px) {
+  .study-stats > div { display: flex; align-items: center; gap: 12px; }
+  .study-stats strong { min-width: 4em; font-size: 19px; }
+  .learning-panel .skill-row { padding-inline: 4px; }
+}
+
+/* Allow prose and lists to wrap between expressions. The renderer protects
+   individual operations and tuples with non-breaking spaces. */
+:is(.formula-card, .lab-formula) .math-expression.has-lines {
+  width: 100%;
+}
+:is(.formula-card, .lab-formula) .math-expression-line {
+  min-width: 0;
+  width: 100%;
+  white-space: normal;
+}
