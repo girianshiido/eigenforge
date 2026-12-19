@@ -79,8 +79,8 @@ test("each expanded family exposes at least three genuinely different task route
     for (let trial = 0; trial < 400; trial += 1) {
       const question = family.generate(3);
       const texts = question.choices.map((choice) => choice.text);
-      assert.equal(texts.length, 4, family.id);
-      assert.equal(new Set(texts).size, 4, family.id);
+      assert.ok(texts.length === 4 || (family.workshopId && texts.length === 2), family.id);
+      assert.equal(new Set(texts).size, texts.length, family.id);
       assert.equal(question.choices.filter((choice) => choice.correct).length, 1, family.id);
       assert.ok(texts.every((text) => !text.includes("Autre proposition")), family.id);
       seen.add(question.taskKind ?? question.prompt.replaceAll(/-?\d+/g, "#"));

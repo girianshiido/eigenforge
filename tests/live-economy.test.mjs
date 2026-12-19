@@ -95,6 +95,8 @@ test("frontier requires three successful distinct previous-cycle tasks, not cash
   assert.equal(workshopGateProgress(s, 12), 1);
   s = applyEconomicAnswer(s, { ...q, taskKind: "task-b" }, true, 5000);
   s = applyEconomicAnswer(s, { ...q, taskKind: "task-c" }, true, 6000);
+  assert.equal(canOpenWorkshop(s, 12), false);
+  s = applyEconomicAnswer(s, { ...q, workshopId: INSTRUMENTS[9].id }, true, 7000);
   assert.equal(canOpenWorkshop(s, 12), true);
   const opened = purchaseWorkshop(s, 12, 1);
   assert.equal(opened.highestWorkshop, 12);

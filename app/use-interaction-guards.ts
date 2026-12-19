@@ -4,12 +4,14 @@ import { useEffect } from "react";
 
 export function useInteractionGuards() {
   useEffect(() => {
-    const preventGesture = (event: Event) => event.preventDefault();
+    const preventGesture = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest(".core-button, .workshop-buy")) event.preventDefault();
+    };
     const preventPinch = (event: TouchEvent) => {
-      if (event.touches.length > 1) event.preventDefault();
+      if (event.touches.length > 1) preventGesture(event);
     };
     const preventTrackpadZoom = (event: WheelEvent) => {
-      if (event.ctrlKey) event.preventDefault();
+      if (event.ctrlKey) preventGesture(event);
     };
     const nonPassive = { passive: false } as AddEventListenerOptions;
 

@@ -14,14 +14,3 @@ createRoot(root).render(
     <Home />
   </StrictMode>,
 );
-
-if (
-  "serviceWorker" in navigator &&
-  window.location.pathname.startsWith("/eigenforge/")
-) {
-  window.addEventListener("load", () => {
-    void navigator.serviceWorker.register("/eigenforge/sw.js", {
-      scope: "/eigenforge/",
-    });
-  });
-}

@@ -1,3 +1,4 @@
+import { shuffled } from "../distractors.ts";
 import { INSTRUMENTS } from "../game-balance.ts";
 import { recallWeight, type PracticeHistory } from "../question-review.ts";
 import type { ExerciseFamily, Question, Sector } from "../question-generator.ts";
@@ -16,15 +17,6 @@ function sectorFor(index: number): Sector {
   if (index < 8 || index === 41 || index === 42) return "bases";
   if ((index >= 12 && index < 24) || index === 43 || (index >= 44 && index < 47)) return "applications";
   return "matrices";
-}
-
-function shuffled<T>(items: readonly T[]) {
-  const result = [...items];
-  for (let i = result.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [result[i], result[j]] = [result[j], result[i]];
-  }
-  return result;
 }
 
 function selectTask(workshopId: string, tasks: Task[], history?: PracticeHistory) {

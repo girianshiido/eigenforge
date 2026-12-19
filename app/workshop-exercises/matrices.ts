@@ -1,4 +1,5 @@
-import { task, int, nz, pick, V, C, M, R, lin, vec, randomMatrix, shear, diag, eye, mul, mv, transpose, det, trace, power, plus, times, number, vector, matrix, choice, yesno, computedMatrix, computedVector, type Matrix, type WorkshopTasks } from "./core.ts";
+import { shuffled } from "../distractors.ts";
+import { task, int, nz, pick, V, C, M, R, lin, vec, randomMatrix, shear, diag, eye, mul, mv, transpose, det, trace, power, plus, times, number, vector, matrix, choice, yesno, binary, computedMatrix, computedVector, type Matrix, type WorkshopTasks } from "./core.ts";
 
 const determinantTask = (size: number) => task(`det-${size}`, `Calculer un déterminant d’ordre ${size}`, () => {
   const a = randomMatrix(size);
@@ -39,7 +40,7 @@ export const matrices: WorkshopTasks = {
     task("image", "Décrire l’espace engendré par les colonnes", () => { const a = nz(), b = nz(); return choice("Quelle est Im(A) ?", `A = ${M([[1, a], [b, a * b]])}`, `Vect(${C([1, b])})`, ["ℝ²", "{0}", `Vect(${C([0, 1])})`], "La seconde colonne est a fois la première, et la première est non nulle."); }),
     task("rank", "Calculer le rang en lisant les colonnes", () => { const a = nz(), b = pick([0, nz()]); return number("Quel est le rang de A ?", `A = ${M([[1, a, 0], [0, 0, b]])}`, b ? 2 : 1, b ? "Les première et troisième colonnes sont indépendantes." : "Toutes les colonnes sont multiples de la première."); }),
     task("nullity", "Passer du rang à la dimension du noyau", () => { const a = nz(), b = nz(); return number("Quelle est la dimension de Ker(A) ?", `A = ${M([[1, a, 0, b], [0, 0, 1, 1]])}`, 2, "Les deux lignes sont indépendantes. Avec quatre inconnues, la nullité vaut 4 − 2."); }),
-    task("compatible-image", "Tester si un second membre est dans l’image", () => { const a = nz(), t = nz(), offset = pick([0, 1]); return yesno("Le système AX = b admet-il une solution ?", `A = ${M([[1, 2], [a, 2 * a]])}, b = ${C([t, a * t + offset])}`, offset === 0, "L’image est dirigée par (1 ; a), donc le second membre doit vérifier b₂ = ab₁."); }),
+    task("compatible-image", "Tester si un second membre est dans l’image", () => { const a = nz(), t = nz(), offset = pick([0, 1]); return yesno("Le système AX = b admet-il une solution ?", `A = ${M([[1, 2], [a, 2 * a]])}, b = ${C([t, a * t + offset])}`, offset === 0, `L’image est dirigée par ${V([1, a])}. Il faut donc b₂ = ${lin([a], ["b₁"])}.`); }),
   ],
   "system-solver": [
     task("unique-solution", "Résoudre un système à solution unique", () => { const a = unimodular(), x = vec(), b = mv(a, x); return computedVector("Résoudre AX = b.", `A = ${M(a)}, b = ${C(b)}`, "solve", [a, b], x, "L’élimination ou l’inverse de A fournit la solution."); }),
@@ -51,13 +52,13 @@ export const matrices: WorkshopTasks = {
   "gauss-inverter": [
     task("inverse", "Calculer une matrice inverse", () => { const a = unimodular(), result = inverse(a); return computedMatrix("Calculer A⁻¹.", `A = ${M(a)}`, "inverse", [a], result, "La matrice inverse vérifie AA⁻¹ = I."); }),
     task("elementary-inverse", "Inverser une opération élémentaire", () => { const a = nz(); return matrix("Quelle matrice annule l’opération L₁ ← L₁ + aL₂ ?", `a = ${a} ; l’opération initiale est la multiplication à gauche par ${M(shear(a))}.`, shear(-a), "Pour annuler l’ajout de a fois la seconde ligne, on soustrait a fois cette ligne."); }),
-    task("singular-parameter", "Détecter un pivot nul selon un paramètre", () => { const a = nz(), b = nz(); return number("Pour quelle valeur de t A n’est-elle pas inversible ?", `A = ${M([[1, a], [b, "t"]])}`, a * b, "Après L₂ ← L₂ − bL₁, le second pivot est t − ab."); }),
+    task("singular-parameter", "Détecter un pivot nul selon un paramètre", () => { const a = nz(), b = nz(); return number("Pour quelle valeur de t A n’est-elle pas inversible ?", `A = ${M([[1, a], [b, "t"]])}`, a * b, `Le déterminant s’annule pour t = (${a}) × (${b}) = ${a * b}.`); }),
     task("inverse-product", "Inverser un produit dans le bon ordre", () => { const a = shear(), b = transpose(shear()), product = mul(a, b); return computedMatrix("Calculer (AB)⁻¹.", `A = ${M(a)}, B = ${M(b)}`, "inverse", [product], inverse(product), "La formule est (AB)⁻¹ = B⁻¹A⁻¹."); }),
     task("inverse-system", "Utiliser une inverse pour résoudre un système", () => { const inv = unimodular(), b = vec(); return computedVector("Résoudre AX = b.", `A⁻¹ = ${M(inv)}, b = ${C(b)}`, "mv", [inv, b], mv(inv, b), "On multiplie le second membre par A⁻¹."); }),
   ],
   "matrix-rank-reducer": [
     task("pivots", "Compter les pivots d’une matrice échelonnée", () => { const a = nz(), b = pick([0, nz()]); return number("Quel est le rang de A ?", `A = ${M([[a, 1, 2], [0, b, 1], [0, 0, 0]])}`, 2, "Il y a deux lignes non nulles indépendantes : la seconde possède toujours un pivot, même si son coefficient central est nul."); }),
-    task("parameter-rank", "Étudier une chute de rang", () => { const a = nz(), t = pick([0, nz()]); return number("Quel est le rang de A ?", `A = ${M([[1, a, 0], [0, t, 0], [0, 0, 1]])}`, t === 0 ? 2 : 3, "La première et la troisième colonnes donnent deux pivots ; le pivot central existe exactement si t ≠ 0."); }),
+    task("parameter-rank", "Étudier une chute de rang", () => { const a = nz(), t = pick([0, nz()]); return number("Quel est le rang de A ?", `A = ${M([[1, a, 0], [0, t, 0], [0, 0, 1]])}`, t === 0 ? 2 : 3, "La première et la troisième colonnes donnent deux pivots ; le pivot central existe exactement si le coefficient central est non nul."); }),
     task("transpose-rank", "Relier le rang à celui de la transposée", () => { const r = int(0, 4); return number("Quel est le rang de Aᵀ ?", `A possède 4 lignes et 6 colonnes, rg(A) = ${r}.`, r, "La transposition conserve le rang."); }),
     task("canonical-rank", "Lire une forme canonique d’équivalence", () => { const n = int(3, 6), r = int(1, n - 1); const a = diag(Array.from({ length: n }, (_, i) => +(i < r))); return number("Quel est le rang de J ?", `J = ${M(a)}`, r, "Le rang est le nombre de coefficients 1 du bloc identité."); }),
     task("row-operation", "Suivre le rang sous une opération élémentaire", () => { const r = int(1, 4), k = nz(); return number("Quel est le rang de B ?", `rg(A) = ${r} ; B est obtenue par L₂ ← L₂ + (${k})L₁.`, r, "L’opération est inversible et ne change pas l’espace engendré par les lignes."); }),
@@ -74,19 +75,28 @@ export const matrices: WorkshopTasks = {
     task("reverse-passage", "Inverser le sens d’un passage", () => { const p = unimodular(); return computedMatrix("Quelle matrice Q vérifie [x]_B = Q[x]_can ?", `[x]_can = P[x]_B, P = ${M(p)}`, "inverse", [p], inverse(p), "Inverser le sens du passage revient à inverser P."); }),
     task("compose-passages", "Composer deux changements de coordonnées", () => { const p = shear(), q = transpose(shear()); return computedMatrix("Quelle matrice R vérifie [x]_B = R[x]_D ?", `[x]_B = P[x]_C, [x]_C = Q[x]_D, P = ${M(p)}, Q = ${M(q)}`, "mul", [p, q], mul(p, q), "La substitution donne [x]_B = PQ[x]_D."); }),
     task("transport", "Appliquer une matrice de passage", () => { const p = unimodular(), x = vec(); return computedVector("Calculer [x]_can.", `[x]_can = P[x]_B, P = ${M(p)}, [x]_B = ${C(x)}`, "mv", [p, x], mv(p, x), "On multiplie les coordonnées dans B par P."); }),
-    task("valid-passage", "Vérifier qu’un passage est possible", () => { const a = nz(), b = nz(); return number("Pour quelle valeur de t P ne peut-elle pas être une matrice de passage ?", `P = ${M([[1, a], [b, "t"]])}`, a * b, "Une matrice de passage doit être inversible ; son déterminant t − ab doit être non nul."); }),
+    task("valid-passage", "Vérifier qu’un passage est possible", () => { const a = nz(), b = nz(); return number("Pour quelle valeur de t P ne peut-elle pas être une matrice de passage ?", `P = ${M([[1, a], [b, "t"]])}`, a * b, `La matrice n’est pas inversible lorsque son déterminant t − (${a * b}) est nul, soit t = ${a*b}.`); }),
   ],
   "coordinate-transporter": [
     task("to-canonical", "Passer d’une base aux coordonnées canoniques", () => { const p = unimodular(), x = vec(); return computedVector("Calculer [x]_can.", `B = (${V(p.map(r => r[0]))}, ${V(p.map(r => r[1]))}), [x]_B = ${C(x)}`, "mv", [p, x], mv(p, x), "On combine les vecteurs de la base avec les coefficients de x."); }),
     task("from-canonical", "Exprimer un vecteur dans une nouvelle base", () => { const p = unimodular(), x = vec(), can = mv(p, x); return computedVector("Calculer [x]_B.", `B = (${V(p.map(r => r[0]))}, ${V(p.map(r => r[1]))}), [x]_can = ${C(can)}`, "solve", [p, can], x, "On résout P[x]_B = [x]_can."); }),
     task("between-bases", "Transporter entre deux bases non canoniques", () => { const p = shear(), q = transpose(shear()), x = vec(); const result = mv(mul(inverse(q), p), x); return computedVector("Calculer [x]_C.", `[x]_can = P[x]_B = Q[x]_C, P = ${M(p)}, Q = ${M(q)}, [x]_B = ${C(x)}`, "mv", [mul(inverse(q), p), x], result, "Le changement de coordonnées est [x]_C = Q⁻¹P[x]_B."); }),
-    task("polynomial-coordinates", "Changer de base dans un espace de polynômes", () => { const a = nz(), x = nz(), y = nz(); return vector("Quelles sont les coordonnées de P dans B ?", `B = (1, X ${a < 0 ? "−" : "+"} ${Math.abs(a)}), P(X) = ${lin([y], ["X"])} ${x < 0 ? "−" : "+"} ${Math.abs(x)}`, [x - a * y, y], "Écrire P = α + β(X + a) donne β = y et α = x − ay.", true); }),
-    task("recover-coefficient", "Retrouver une coordonnée manquante", () => { const a = nz(), x = nz(), y = nz(); return number("Quelle est la valeur de t ?", `B = ((1 ; 0), (${a} ; 1)), [u]_B = (t ; ${y}), [u]_can = ${V([x + a * y, y])}`, x, "La première coordonnée canonique vaut t + ay."); }),
+    task("polynomial-coordinates", "Changer de base dans un espace de polynômes", () => { const a = nz(), x = nz(), y = nz(); return vector("Quelles sont les coordonnées de P dans B ?", `B = (1, X ${a < 0 ? "−" : "+"} ${Math.abs(a)}), P(X) = ${lin([y], ["X"])} ${x < 0 ? "−" : "+"} ${Math.abs(x)}`, [x - a * y, y], `Le coefficient de X donne β = ${y}. Le terme constant donne α = ${x} − (${a}) × (${y}) = ${x-a*y}.`, true); }),
+    task("recover-coefficient", "Retrouver une coordonnée manquante", () => { const a = nz(), x = nz(), y = nz(); return number("Quelle est la valeur de t ?", `B = ((1 ; 0), (${a} ; 1)), [u]_B = (t ; ${y}), [u]_can = ${V([x + a * y, y])}`, x, `La première coordonnée donne t + (${a}) × (${y}) = ${x + a * y}, soit t = ${x}.`); }),
   ],
   "similarity-chamber": [
     task("conjugate", "Calculer une matrice semblable", () => { const a = randomMatrix(), p = shear(); return computedMatrix("Calculer P⁻¹AP.", `A = ${M(a)}, P = ${M(p)}`, "triple-product", [inverse(p), a, p], mul(mul(inverse(p), a), p), "Le changement de base d’un endomorphisme est une conjugaison."); }),
-    task("trace-obstruction", "Exclure la similitude par la trace", () => { const a = nz(), b = nz(); return yesno("Ces matrices peuvent-elles être semblables ?", `A = ${M(diag([a, b]))}, B = ${M(diag([a + 1, b]))}`, false, "Leurs traces diffèrent d’une unité ; des matrices semblables ont la même trace."); }),
-    task("same-invariants", "Distinguer invariants nécessaires et suffisants", () => { const a = nz(), b = nz(); return yesno("A et B sont-elles semblables ?", `A = ${M(diag([a, a]))}, B = ${M([[a, b], [0, a]])}`, false, "Toute conjugaison d’une matrice scalaire la laisse inchangée. B n’est pas scalaire, même si trace et déterminant coïncident."); }),
+    task("trace-obstruction", "Comparer deux matrices diagonales", () => {
+      const a = nz(), b = nz(), d = pick([0, nz()]);
+      return yesno("A et B sont-elles semblables ?", `A = ${M(diag([a, b]))}, B = ${M(diag([b, a + d]))}`,
+        d === 0, d ? `Les traces ${a + b} et ${a + b + d} sont différentes.` : "Permuter les deux vecteurs de la base transforme A en B.");
+    }),
+    task("same-invariants", "Comparer deux matrices de même trace et déterminant", () => {
+      const a = nz(), b = nz(), c = pick([0, nz()]);
+      return yesno("A et B sont-elles semblables ?", `A = ${M([[a, c], [0, a]])}, B = ${M([[a, b], [0, a]])}`,
+        c !== 0, c ? `Avec P = ${M(diag([c, b]))}, on vérifie AP = PB et P est inversible.` :
+          "Toute conjuguée de la matrice scalaire A est égale à A. Or B n’est pas scalaire.");
+    }),
     task("intertwining", "Utiliser la relation AP = PB", () => { const b = randomMatrix(), p = shear(); const a = mul(mul(p, b), inverse(p)); return computedMatrix("Quelle matrice A vérifie AP = PB ?", `P = ${M(p)}, B = ${M(b)}`, "triple-product", [p, b, inverse(p)], a, "On multiplie l’égalité à droite par P⁻¹ : A = PBP⁻¹."); }),
     task("power-conjugation", "Transporter une puissance par similitude", () => { const a = int(1, 3), b = int(-3, -1), p = shear(), k = int(2, 3); const d = diag([a, b]), A = mul(mul(p, d), inverse(p)); return computedMatrix(`Calculer A^{${k}}.`, `A = PDP⁻¹, D = ${M(d)}, P = ${M(p)}`, "power", [A, k], mul(mul(p, power(d, k)), inverse(p)), "Les facteurs P⁻¹P se simplifient : A^k = PD^kP⁻¹."); }),
   ],
@@ -98,11 +108,20 @@ export const matrices: WorkshopTasks = {
     task("projector-trace", "Relier trace et rang d’un projecteur", () => { const n = int(3, 7), r = int(0, n); return number("Quelle est la trace du projecteur p ?", `dim(E) = ${n}, dim(Im(p)) = ${r}.`, r, "Dans une base adaptée à Im(p) ⊕ Ker(p), la matrice porte r coefficients 1 et les autres coefficients diagonaux sont nuls."); }),
   ],
   "permutation-signature": [
-    task("inversions", "Calculer une signature par les inversions", () => { const p = [1, 2, 3, 4].sort(() => Math.random() - 0.5); let inv = 0; p.forEach((x, i) => p.slice(i + 1).forEach(y => { if (x > y) inv++; })); return number("Quelle est la signature de σ ?", `σ(1), σ(2), σ(3), σ(4) = ${V(p)}`, (-1) ** inv, `Il y a ${inv} inversions. La signature vaut (−1)^{${inv}}.`); }),
-    task("cycle", "Signer un cycle", () => { const n = int(2, 8); return number("Quelle est la signature de ce cycle ?", `σ = (1 2 … ${n})`, (-1) ** (n - 1), `Un cycle de longueur ${n} est un produit de ${n - 1} transpositions.`); }),
-    task("disjoint-cycles", "Signer un produit de cycles disjoints", () => { const a = int(2, 5), b = int(2, 5); return number("Quelle est la signature de σ ?", `σ est le produit de deux cycles disjoints de longueurs ${a} et ${b}.`, (-1) ** (a + b - 2), "La signature est multiplicative ; chaque cycle de longueur k contribue (−1)^(k−1)."); }),
-    task("inverse", "Signer l’inverse d’une permutation", () => { const a = pick([-1, 1]), k = int(2, 7); return number(`Quelle est la signature de (σ⁻¹)^{${k}} ?`, `ε(σ) = ${a}`, a ** k, "La signature de l’inverse est égale à la signature ; celle d’une puissance est la puissance de la signature."); }),
-    task("composition", "Composer deux permutations", () => { const p = [2, 3, 1, 4], q = [4, 2, 3, 1], i = int(1, 4); return number(`Calculer (σ ∘ τ)(${i}).`, `σ : ${V(p)}, τ : ${V(q)} ; chaque liste donne les images de 1, 2, 3, 4.`, p[q[i - 1] - 1], "On calcule d’abord τ(i), puis son image par σ."); }),
+    task("inversions", "Calculer une signature par les inversions", () => {
+      const p = shuffled([1, 2, 3, 4]);
+      let inv = 0;
+      p.forEach((x, i) => p.slice(i + 1).forEach(y => { if (x > y) inv++; }));
+      const pair = (k: number) => V([k, (-1) ** k]);
+      return choice("Quel couple donne le nombre d’inversions et la signature de σ ?",
+        `(σ(1), σ(2), σ(3), σ(4)) = ${V(p)}`, pair(inv),
+        shuffled([0, 1, 2, 3, 4, 5, 6].filter(n => n !== inv)).map(pair),
+        `On compte ${inv} paire${inv === 1 ? "" : "s"} d’indices i < j avec σ(i) > σ(j). La signature vaut (−1)^{${inv}} = ${(-1) ** inv}.`);
+    }),
+    task("cycle", "Signer un cycle", () => { const n = int(2, 8); return binary("Quelle est la signature de ce cycle ?", `σ = (${Array.from({ length: n }, (_, i) => i + 1).join(" ")})`, String((-1) ** (n - 1)), String((-1) ** n), `Un cycle de longueur ${n} est un produit de ${n - 1} transpositions.`); }),
+    task("disjoint-cycles", "Signer un produit de cycles disjoints", () => { const a = int(2, 5), b = int(2, 5); return binary("Quelle est la signature de σ ?", `σ est le produit de deux cycles disjoints de longueurs ${a} et ${b}.`, String((-1) ** (a + b - 2)), String((-1) ** (a + b - 1)), "La signature est multiplicative ; chaque cycle de longueur k contribue (−1)^(k−1)."); }),
+    task("inverse", "Signer l’inverse d’une permutation", () => { const a = pick([-1, 1]), k = int(2, 7); return binary(`Quelle est la signature de (σ⁻¹)^{${k}} ?`, `ε(σ) = ${a}`, String(a ** k), String(-(a ** k)), "La signature de l’inverse est égale à la signature ; celle d’une puissance est la puissance de la signature."); }),
+    task("composition", "Composer deux permutations", () => { const p = shuffled([1, 2, 3, 4]), q = shuffled([1, 2, 3, 4]), i = int(1, 4); return choice(`Calculer (σ ∘ τ)(${i}).`, `σ : ${V(p)}, τ : ${V(q)} ; chaque liste donne les images de 1, 2, 3, 4.`, String(p[q[i - 1] - 1]), ["1", "2", "3", "4"], "On calcule d’abord τ(i), puis son image par σ."); }),
   ],
   "determinant-forge": [
     determinantTask(2),
@@ -116,7 +135,7 @@ export const matrices: WorkshopTasks = {
     task("minor", "Calculer un mineur", () => { const a = randomMatrix(3), minor = a.slice(1).map(row => row.slice(1)); return number("Calculer le mineur obtenu en retirant la première ligne et la première colonne.", `A = ${M(a)}`, det(minor), "Le mineur est le déterminant de la sous-matrice restante.", { kind: "det", inputs: [minor], expected: det(minor) }); }),
     determinantTask(3),
     task("sparse-four", "Développer un déterminant d’ordre quatre", () => { const a = randomMatrix(), b = nz(), c = nz(); const A = [[...a[0], 0, 0], [...a[1], 0, 0], [0, 0, b, 1], [0, 0, 0, c]]; return number("Calculer det(A).", `A = ${M(A)}`, det(A), "Développer suivant la dernière ligne, puis suivant la troisième : il reste un déterminant d’ordre 2.", { kind: "det", inputs: [A], expected: det(A) }); }),
-    task("entry-variation", "Relier un cofacteur à la variation d’un coefficient", () => { const a = randomMatrix(3), k = nz(), cofactor = det(a.slice(1).map(r => r.slice(1))); return number("De combien le déterminant augmente-t-il ?", `A = ${M(a)} ; seul a₁₁ est augmenté de ${k}.`, k * cofactor, "Le développement suivant la première ligne est affine en a₁₁ : la variation vaut kC₁₁."); }),
+    task("entry-variation", "Relier un cofacteur à la variation d’un coefficient", () => { const a = randomMatrix(3), k = nz(), cofactor = det(a.slice(1).map(r => r.slice(1))); return number("De combien le déterminant varie-t-il ?", `A = ${M(a)} ; seul a₁₁ est remplacé par a₁₁ + (${k}).`, k * cofactor, `Le cofacteur C₁₁ vaut ${cofactor}. La variation est (${k}) × (${cofactor}) = ${k * cofactor}.`); }),
   ],
   "vandermonde-adjugate": [
     task("vandermonde", "Calculer un déterminant de Vandermonde", () => { const a = int(-3, 0), b = a + int(1, 2), c = b + int(1, 2), A = [[1, a, a * a], [1, b, b * b], [1, c, c * c]]; return number("Calculer det(V).", `V = ${M(A)}`, (b - a) * (c - a) * (c - b), "Avec les points en lignes et les puissances croissantes en colonnes, le déterminant vaut (b−a)(c−a)(c−b).", { kind: "det", inputs: [A], expected: det(A) }); }),

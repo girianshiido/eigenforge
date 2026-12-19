@@ -1,3 +1,4 @@
+import { componentDistractors, numericDistractors } from "../distractors.ts";
 export type Matrix = number[][];
 export type Audit = { kind: string; inputs: unknown[]; expected: number | number[] | Matrix };
 export type Draft = {
@@ -71,19 +72,39 @@ export function choice(prompt: string, formula: string, answer: string, wrong: s
   if (unique.length < 3) throw new Error(`Distracteurs insuffisants : ${prompt} (${answer})`);
   return { prompt, formula, answer, wrong: unique.slice(0, 3), explanation };
 }
-export function number(prompt: string, formula: string, answer: number, explanation: string, audit?: Audit): Draft {
-  return { ...choice(prompt, formula, String(answer), [answer + 1, answer - 1, answer + 2].map(String), explanation), audit };
+export function number(prompt: string, formula: string, answer: number, explanation: string, audit?: Audit, errors: number[] = []): Draft {
+  return { ...choice(prompt, formula, String(answer), numericDistractors(prompt, answer, errors), explanation), audit };
 }
 export function vector(prompt: string, formula: string, answer: number[], explanation: string, column = false, audit?: Audit): Draft {
   const format = column ? C : V;
-  const alternatives = [answer.map((x, i) => x + +(i === 0)), answer.map((x, i) => x + +(i === answer.length - 1)), answer.map(x => x - 1)];
+  const mistakes = [answer.slice().reverse()];
+  if (audit?.kind === "mv") {
+    const [a, x] = audit.inputs as [Matrix, number[]];
+    if (a.length === x.length) mistakes.push(mv(transpose(a), x));
+  }
+  const alternatives = componentDistractors(answer, mistakes);
   return { ...choice(prompt, formula, format(answer), alternatives.map(format), explanation), audit };
 }
 export function matrix(prompt: string, formula: string, answer: Matrix, explanation: string, audit?: Audit): Draft {
-  const alternatives = [answer.map((r, i) => r.map((x, j) => x + +(i === 0 && j === 0))), answer.map((r, i) => r.map((x, j) => x - +(i === answer.length - 1 && j === r.length - 1))), answer.map(r => r.map(x => x + 1))];
+  const width = answer[0].length;
+  const mistakes: number[][] = [];
+  if (width === answer.length) {
+    mistakes.push(transpose(answer).flat());
+    if (audit?.kind === "mul") {
+      const [a, b] = audit.inputs as [Matrix, Matrix];
+      if (b.length === width) mistakes.push(mul(b, a).flat());
+    }
+    if (audit?.kind === "inverse") mistakes.push((audit.inputs[0] as Matrix).flat());
+  }
+  const alternatives = componentDistractors(answer.flat(), mistakes)
+    .map(values => answer.map((_, i) => values.slice(i * width, (i + 1) * width)));
   return { ...choice(prompt, formula, M(answer), alternatives.map(M), explanation), audit };
 }
-export const yesno = (prompt: string, formula: string, yes: boolean, explanation: string) => choice(prompt, formula, yes ? "Oui." : "Non.", [yes ? "Non." : "Oui.", "Les données ne permettent pas de conclure.", "La question n’a pas de sens avec ces dimensions."], explanation);
+export function binary(prompt: string, formula: string, answer: string, other: string, explanation: string, audit?: Audit): Draft {
+  return { prompt, formula, answer, wrong: [other], explanation, audit };
+}
+export const yesno = (prompt: string, formula: string, yes: boolean, explanation: string) =>
+  binary(prompt, formula, yes ? "Oui." : "Non.", yes ? "Non." : "Oui.", explanation);
 export const dimension = (prompt: string, formula: string, n: number, why: string) => number(prompt, formula, n, why);
 export const computedMatrix = (prompt: string, formula: string, kind: string, inputs: unknown[], result: Matrix, why: string) => matrix(prompt, formula, result, `${why} Le résultat est ${M(result)}.`, { kind, inputs, expected: result });
 export const computedVector = (prompt: string, formula: string, kind: string, inputs: unknown[], result: number[], why: string, column = true) => vector(prompt, formula, result, `${why} On obtient ${column ? C(result) : V(result)}.`, column, { kind, inputs, expected: result });

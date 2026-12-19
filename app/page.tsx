@@ -5,7 +5,6 @@ import {
   WORKSHOP_MODULES,
   instrumentIndex,
   instrumentLevel,
-  resonanceDecayRate,
   workshopMasteryMultiplier,
   workshopMasteryThreshold,
   workshopModuleMultiplier,
@@ -13,48 +12,40 @@ import {
 import {
   INSTRUMENTS, INVARIANT_PROTOCOLS, WORKSHOP_CYCLES, basisChangeGain, basisChangeGainCap,
   basisChangePreview, invariantGain, invariantProductionMultiplier, invariantProtocolCost,
-  nextInvariantThreshold, protocolResonanceMultiplier, protocolWorkshopCostMultiplier,
+  nextInvariantThreshold, protocolWorkshopCostMultiplier,
   workshopOutput, frontierCycle, protocolUnlockCycle, INHERITED_UNIT_CAPS,
 } from "./game-economy";
 import {
   production, boostedProduction, clickPower, workshopCost, workshopBulkCost, maxAffordableWorkshopQuantity,
   moduleCost, masteryCost, creditIncome, canAfford, exactWorkshopBulkCost,
   purchaseWorkshop, purchaseModule, purchaseMastery, purchaseProtocol,
-  applyEconomicAnswer, questionReward, restartEconomy, automaticPurchase,
+  questionReward, restartEconomy, automaticPurchase,
   pendingGate, workshopGateProgress, canOpenWorkshop,
 } from "./economy-state";
-import { generateQuestion as generateExercise, WORKSHOP_EXERCISE_FAMILIES } from "./question-generator";
+import type { Question } from "./question-generator";
+import AppActions from "./app-actions";
+import { drawQuestion, finishPractice } from "./adaptive-practice";
+import { GateSteps, LearningPanel } from "./learning-panel";
+import { useDialogFocus } from "./use-dialog-focus";
 import MathExpression from "./math-expression";
 import ThemeToggle from "./theme-toggle";
 import { formatNumber, formatCount, formatDecimal } from "./format-number";
 import { useInteractionGuards } from "./use-interaction-guards";
-import { recordQuestionShown, recordQuestionAnswer } from "./question-review";
+import { recordQuestionShown, skillKey, SKILL_LABELS } from "./question-review";
 import { INITIAL_STATE, restoreState, type GameState } from "./save-state";
+import { advanceClock, openStorage, readSave, SAVE_KEY, type SaveIssue } from "./game-storage";
 
 type Sector = "vectors" | "bases" | "applications" | "matrices";
 type GameTab = "network" | "instruments" | "anomalies" | "atlas";
 type PurchaseAmount = 1 | 10 | 25 | "max";
 
 
-type Question = {
-  id: string;
-  recallKey?: string;
-  workshopId?: string;
-  taskKind?: string;
-  sector: Sector;
-  eyebrow: string;
-  prompt: string;
-  formula: string;
-  choices: Array<{ text: string; correct: boolean }>;
-  explanation: string;
-  geometry: string;
-  trap: string;
-};
 
 type AnswerState = {
   choice: number;
   correct: boolean;
   reward: number;
+  gate?: number;
 };
 
 type EmittedVectorVisual = {
@@ -64,9 +55,13 @@ type EmittedVectorVisual = {
   mappedLength: number;
 };
 
-const LEGACY_SAVE_KEY = "reseau-des-espaces-v1";
-const PREVIOUS_SAVE_KEY = "eigenforge-v2";
-const SAVE_KEY = "eigenforge-v3";
+const saveWarnings: Record<SaveIssue, string> = {
+  unavailable: "Stockage local inaccessible. Exportez la partie avant de fermer cette page.",
+  quota: "Enregistrement impossible. Libérez de l’espace ou exportez votre partie.",
+  conflict: "Une autre page a modifié la partie. Cet onglet n’enregistre plus. Exportez si besoin puis rechargez-le.",
+  corrupt: "Sauvegarde illisible. Aucun écrasement automatique. Importez une copie valide depuis l’Atlas.",
+  newer: "Cette partie nécessite une version plus récente du jeu. Elle n’a pas été modifiée.",
+};
 
 
 const SECTOR_LABELS: Record<Sector, string> = {
@@ -136,9 +131,14 @@ export default function Home() {
   const [game, setGame] = useState<GameState>(INITIAL_STATE);
   const latestGame = useRef(game);
   useEffect(() => { latestGame.current = game; }, [game]);
+  const session = useRef<ReturnType<typeof openStorage> | null>(null);
+  const [saveIssue, setSaveIssue] = useState<SaveIssue | null>(null);
+  const [pendingImport, setPendingImport] = useState<GameState | null>(null);
+  const importFile = useRef<HTMLInputElement>(null);
   const [hydrated, setHydrated] = useState(false);
   const [question, setQuestion] = useState<Question | null>(null);
   const [answer, setAnswer] = useState<AnswerState | null>(null);
+  const [comfort, setComfort] = useState(false);
   const [notice, setNotice] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmBasisChange, setConfirmBasisChange] = useState(false);
@@ -185,18 +185,19 @@ export default function Home() {
     let mounted = true;
     queueMicrotask(() => {
     if (!mounted) return;
-    const currentSave = window.localStorage.getItem(SAVE_KEY);
-    const previousSave = window.localStorage.getItem(PREVIOUS_SAVE_KEY) ?? window.localStorage.getItem(LEGACY_SAVE_KEY);
-    const restored = restoreState(currentSave ?? previousSave);
+    const storage = openStorage(() => window.localStorage);
+    session.current = storage;
+    try { setComfort(localStorage.getItem("eigenforge-comfort") === "yes"); } catch { /* Optional preference. */ }
+    setSaveIssue(storage.issue);
+    const restored = storage.game;
     const now = Date.now();
-    const elapsed = Math.min(Math.max(0, now - restored.lastTick), 2 * 60 * 60 * 1000);
-    const offlineGain = production(restored) * (elapsed / 1000);
+    const { game: resumed, gain: offlineGain } = advanceClock(restored, now);
     const readyAnomaly =
       restored.allTime >= 15 && now >= restored.nextAnomalyAt
         ? Math.min(3, restored.anomalies + 1)
         : restored.anomalies;
     setGame({
-      ...creditIncome(restored, offlineGain),
+      ...resumed,
       anomalies: readyAnomaly,
       nextAnomalyAt:
         readyAnomaly > restored.anomalies
@@ -204,7 +205,9 @@ export default function Home() {
           : restored.nextAnomalyAt,
       lastTick: now,
     });
-    if (!currentSave && previousSave) {
+    if (storage.recovered) {
+      setNotice("Sauvegarde principale illisible. La dernière copie valide a été récupérée.");
+    } else if (storage.migrated) {
       setNotice("Économie mise à jour. Votre ancienne sauvegarde reste conservée et vos points gagnés sont préservés.");
     } else if (offlineGain >= 1) {
       setNotice(`Le réseau a produit ${formatNumber(offlineGain)} coordonnées pendant votre absence.`);
@@ -218,12 +221,11 @@ export default function Home() {
 
   useEffect(() => {
     if (!hydrated) return;
-    const timer = window.setInterval(() => {
+    const tick = () => {
+      if (document.visibilityState !== "visible") return;
       setGame((previous) => {
         const now = Date.now();
-        const elapsed = Math.min(1, Math.max(0, (now - previous.lastTick) / 1000));
-        const boostedSeconds = Math.min(elapsed, Math.max(0, (previous.boostUntil - previous.lastTick) / 1000));
-        const gain = production(previous) * (elapsed + boostedSeconds);
+        const { game: advanced } = advanceClock(previous, now);
         let anomalies = previous.anomalies;
         let nextAnomalyAt = previous.nextAnomalyAt;
         if (previous.allTime >= 15 && now >= nextAnomalyAt && anomalies < 3) {
@@ -233,33 +235,43 @@ export default function Home() {
           nextAnomalyAt = now + 25000;
         }
         const updated = {
-          ...creditIncome(previous, gain),
-          resonance: Math.max(
-            0,
-            previous.resonance -
-              (elapsed * resonanceDecayRate(previous.instruments)) /
-                protocolResonanceMultiplier(previous.protocols),
-          ),
+          ...advanced,
           anomalies,
           nextAnomalyAt,
           lastTick: now,
         };
-        return document.visibilityState === "visible" ? automaticPurchase(updated, now) : updated;
+        return automaticPurchase(updated, now);
       });
-    }, 250);
-    return () => window.clearInterval(timer);
+    };
+    const timer = window.setInterval(tick, 250);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
   }, [hydrated]);
 
   useEffect(() => {
     if (!hydrated) return;
     const persist = () => {
-      try { window.localStorage.setItem(SAVE_KEY, JSON.stringify(latestGame.current)); }
-      catch { /* A full or restricted browser store must not stop the game. */ }
+      if (session.current) setSaveIssue(session.current.write(latestGame.current));
     };
-    const saver = window.setInterval(persist, 2500);
+    if (game.pendingQuestion || game.questionHistory.shown) persist();
+    const onVisibility = () => { if (document.hidden) persist(); };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === SAVE_KEY || event.key === null) setSaveIssue("conflict");
+    };
+    const saver = window.setInterval(() => { if (!document.hidden) persist(); }, 2500);
+    document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", persist);
-    return () => { window.clearInterval(saver); window.removeEventListener("pagehide", persist); };
-  }, [hydrated]);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.clearInterval(saver);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", persist);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [hydrated, game.pendingQuestion, game.questionHistory.shown]);
 
   useEffect(() => {
     if (!notice) return;
@@ -327,33 +339,12 @@ export default function Home() {
 
   function openAnomaly() {
     if (game.anomalies <= 0) return;
-    const sectors: Sector[] = ["vectors"];
-    if (instrumentLevel(game.instruments, "plane-deployer") > 0) {
-      sectors.push("bases");
-    }
-    if (instrumentLevel(game.instruments, "linear-transformer") > 0) {
-      sectors.push("applications");
-    }
-    if (instrumentLevel(game.instruments, "matrix-encoder") > 0) {
-      sectors.push("matrices");
-    }
-    const weakest = [...sectors].sort(
-      (left, right) => game.mastery[left] - game.mastery[right],
-    );
-    const pool = Math.random() < 0.55 ? [weakest[0]] : sectors;
-    const highestOwnedInstrument = game.instruments.reduce(
-      (highest, count, index) => (count > 0 ? index : highest),
-      -1,
-    );
-    const gate = pendingGate(game);
-    const gateFamilies = gate ? WORKSHOP_EXERCISE_FAMILIES.filter(family => family.minInstrument >= (gate - 2) * 4 && family.minInstrument < (gate - 1) * 4 && family.minInstrument <= highestOwnedInstrument) : [];
-    // During a frontier validation, offer only already-built workshops from
-    // the previous cycle; do not strand the player in unrelated old questions.
-    const next = gateFamilies.length
-      ? gateFamilies[randomInt(0, gateFamilies.length - 1)].generate(spaceDimension, game.questionHistory)
-      : generateExercise(pool, spaceDimension, highestOwnedInstrument, game.questionHistory);
+    const next = drawQuestion(game, spaceDimension);
     setQuestion(next);
-    setGame((previous) => ({ ...previous, questionHistory: recordQuestionShown(previous.questionHistory, next) }));
+    if (!game.pendingQuestion) setGame(previous => ({
+      ...previous, pendingQuestion: next,
+      questionHistory: recordQuestionShown(previous.questionHistory, next),
+    }));
     setAnswer(null);
   }
 
@@ -361,19 +352,8 @@ export default function Home() {
     if (!question || answer) return;
     const isCorrect = question.choices[index].correct;
     const reward = questionReward(game, isCorrect);
-    setAnswer({ choice: index, correct: isCorrect, reward });
-    setGame((previous) => {
-      const now = Date.now();
-      return {
-        ...applyEconomicAnswer(previous, question, isCorrect, now),
-        anomalies: Math.max(0, previous.anomalies - 1),
-        nextAnomalyAt: isCorrect
-          ? previous.nextAnomalyAt
-          : Math.min(previous.nextAnomalyAt, now + 30000),
-        correctAnswers: previous.correctAnswers + (isCorrect ? 1 : 0),
-        questionHistory: recordQuestionAnswer(previous.questionHistory, question, isCorrect),
-      };
-    });
+    setAnswer({ choice: index, correct: isCorrect, reward, gate });
+    setGame(previous => finishPractice(previous, index, Date.now()));
   }
 
   function closeQuestion() {
@@ -381,12 +361,50 @@ export default function Home() {
     setAnswer(null);
   }
 
+  function skipQuestion() {
+    const now = Date.now();
+    setGame(previous => finishPractice(previous, null, now));
+    closeQuestion();
+  }
+
+  useDialogFocus(question ? "question" : confirmBasisChange ? "basis" : confirmReset ? "reset" : pendingImport ? "import" : null, () => {
+    closeQuestion();
+    setPendingImport(null);
+    setConfirmBasisChange(false);
+    setConfirmReset(false);
+  });
+
+  useEffect(() => {
+    if (!answer) return;
+    const correction = document.querySelector<HTMLElement>(".question-modal .correction");
+    correction?.focus({ preventScroll: true });
+    correction?.scrollIntoView({ block: "nearest" });
+  }, [answer]);
+
+  function saveBeforeUpdate() {
+    if (!session.current) return false;
+    const issue = session.current.write(latestGame.current);
+    setSaveIssue(issue);
+    return !issue;
+  }
+
+  const tabPositions = useRef<Partial<Record<GameTab, number>>>({});
+  function switchTab(id: GameTab) {
+    tabPositions.current[activeTab] = window.scrollY;
+    setActiveTab(id);
+    window.requestAnimationFrame(() => window.scrollTo(0, tabPositions.current[id] ?? 0));
+  }
+  const gate = pendingGate(game);
+  const progress = question && game.questionHistory.skills[skillKey(question) ?? ""];
+  const unlocked = answer?.gate && game.gateValidations[answer.gate]?.length === 3;
+
   function changeBasis() {
     setGame((previous) => {
       const restarted = restartEconomy(previous);
       if (restarted === previous) return previous;
       return {
         ...restarted,
+        pendingQuestion: null,
         anomalies: 0,
         lastTick: Date.now(),
         nextAnomalyAt: Date.now() + 8000,
@@ -398,18 +416,41 @@ export default function Home() {
     setNotice(`Nouvelle base : +${formatDecimal(restartPreview.productionIncrease, 1)} % de puissance, ${restartPreview.retainedCount} atelier${restartPreview.retainedCount > 1 ? "s" : ""} au démarrage. Vos invariants sont disponibles dans l’Atlas.`);
   }
 
-  function resetGame() {
-    window.localStorage.removeItem(SAVE_KEY);
-    window.localStorage.removeItem(PREVIOUS_SAVE_KEY);
-    window.localStorage.removeItem(LEGACY_SAVE_KEY);
-    setGame({
-      ...INITIAL_STATE,
-      lastTick: Date.now(),
-      nextAnomalyAt: Date.now() + 8000,
-    });
+  function exportGame() {
+    const file = new Blob([JSON.stringify(latestGame.current)], { type: "application/json" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(file);
+    link.download = "eigenforge-" + Date.now() + ".json";
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+  }
+
+  async function previewImport(file: File) {
+    try {
+      const loaded = file.size <= 1_000_000 && readSave(await file.text());
+      if (!loaded) throw Error();
+      setPendingImport(loaded);
+    } catch {
+      setNotice("Fichier de partie invalide ou incompatible. La partie actuelle est conservée.");
+    }
+  }
+
+  function replaceGame(imported?: GameState) {
+    if (!session.current) return;
+    const next = imported ? advanceClock(imported, Date.now()).game : restoreState(null);
+    const issue = session.current.write(next, imported ? "import" : "reset");
+    setSaveIssue(issue);
+    setPendingImport(null);
     setConfirmReset(false);
+    if (issue) return;
+    latestGame.current = next;
+    setGame(next);
+    setActiveWorkshopChapter(INSTRUMENTS[Math.min(next.highestWorkshop + 1, INSTRUMENTS.length - 1)].chapter);
     setExpandedWorkshop(null);
-    setNotice("La carte a été entièrement effacée.");
+    setQuestion(null);
+    setAnswer(null);
+    setActiveTab("network");
+    setNotice(imported ? "Partie importée." : "La carte a été entièrement effacée.");
   }
 
   const frontier = frontierCycle(game.highestWorkshop);
@@ -459,7 +500,7 @@ export default function Home() {
       : nextWorkshop && workshopGateProgress(game, nextWorkshopIndex) < 3
         ? {
             title: `Valider l’entrée du cycle ${Math.floor(nextWorkshopIndex / 4) + 1}`,
-            text: `Réussissez trois types de questions distincts du cycle précédent : ${workshopGateProgress(game, nextWorkshopIndex)}/3 validés. Les validations restent acquises après un changement de base.`,
+            text: `Réussissez trois exercices distincts dans au moins deux ateliers du cycle précédent : ${workshopGateProgress(game, nextWorkshopIndex)}/3 validés. Les validations restent acquises après un changement de base.`,
             progress: workshopGateProgress(game, nextWorkshopIndex) / 3 * 100,
           }
       : nextWorkshop && game.allTime < nextWorkshop.unlock
@@ -491,7 +532,11 @@ export default function Home() {
             };
 
   return (
-    <main className="app-shell">
+    <main className="app-shell" data-comfort={comfort}>
+      {saveIssue && <div role="alert" className="save-warning">
+        <span>{saveWarnings[saveIssue]}</span>
+        <button type="button" onClick={exportGame}>Exporter</button>
+      </div>}
       <header className="topbar">
         <div className="brand">
           <div className="brand-mark" aria-hidden="true">
@@ -506,6 +551,7 @@ export default function Home() {
         </div>
 
         <div className="topbar-actions">
+          <AppActions save={saveBeforeUpdate} />
           <ThemeToggle />
           <div className="resource-strip" aria-label="Ressources">
             <div className="resource">
@@ -533,7 +579,17 @@ export default function Home() {
             aria-controls={`panel-${tab.id}`}
             aria-selected={activeTab === tab.id}
             className={activeTab === tab.id ? "active" : ""}
-            onClick={() => setActiveTab(tab.id)}
+            tabIndex={activeTab === tab.id ? 0 : -1}
+            onClick={() => switchTab(tab.id)}
+            onKeyDown={event => {
+              const i = GAME_TABS.indexOf(tab), n = GAME_TABS.length;
+              const target = ({ ArrowLeft: (i+n-1)%n, ArrowRight: (i+1)%n, Home: 0, End: n-1 } as Record<string,number>)[event.key];
+              if (target === undefined) return;
+              event.preventDefault();
+              const id = GAME_TABS[target].id;
+              switchTab(id);
+              document.getElementById("tab-" + id)?.focus({ preventScroll: true });
+            }}
             key={tab.id}
           >
             <span className="tab-mark" aria-hidden="true">{tab.mark}</span>
@@ -561,6 +617,7 @@ export default function Home() {
               <div>
                 <p className="section-number">I · Carte active</p>
                 <h2>Espace vectoriel E</h2>
+                {game.allTime < 15 && <p className="first-goal">Première anomalie : encore {Math.ceil(15 - game.allTime)} coordonnée{game.allTime < 14 ? "s" : ""} à forger.</p>}
               </div>
               <div className="dimension-chip">
                 <span>dim</span>
@@ -624,7 +681,7 @@ export default function Home() {
               </div>
               <div
                 className={`matrix-operator ${instrumentLevel(game.instruments, "matrix-encoder") > 0 ? "visible" : ""}`}
-                aria-label="Matrice de l’application f dans la base de l’espace"
+                aria-hidden="true"
               >
                 <span>Mat(f)</span>
                 <div aria-hidden="true">
@@ -643,7 +700,7 @@ export default function Home() {
               </div>
               <div
                 className={`reduction-sequence ${instrumentLevel(game.instruments, "characteristic-tracer") > 0 ? "visible" : ""}`}
-                aria-label="Progression de la réduction spectrale"
+                aria-hidden="true"
               >
                 <span className={instrumentLevel(game.instruments, "characteristic-tracer") > 0 ? "active" : ""}>χA</span>
                 <span className={instrumentLevel(game.instruments, "eigenspace-extractor") > 0 ? "active" : ""}>
@@ -654,7 +711,7 @@ export default function Home() {
               </div>
               <div
                 className={`polynomial-sequence ${instrumentLevel(game.instruments, "polynomial-evaluator") > 0 ? "visible" : ""}`}
-                aria-label="Progression du calcul polynomial"
+                aria-hidden="true"
               >
                 <span className={instrumentLevel(game.instruments, "polynomial-evaluator") > 0 ? "active" : ""}>P(u)</span>
                 <span className={instrumentLevel(game.instruments, "minimal-extractor") > 0 ? "active" : ""}>πu</span>
@@ -663,7 +720,7 @@ export default function Home() {
               </div>
               <div
                 className={`euclidean-sequence ${instrumentLevel(game.instruments, "adjoint-chamber") > 0 ? "visible" : ""}`}
-                aria-label="Progression de la réduction euclidienne"
+                aria-hidden="true"
               >
                 <span className={instrumentLevel(game.instruments, "adjoint-chamber") > 0 ? "active" : ""}>u*</span>
                 <span className={instrumentLevel(game.instruments, "self-adjoint-symmetrizer") > 0 ? "active" : ""}>S</span>
@@ -674,7 +731,7 @@ export default function Home() {
               </div>
               <div
                 className={`geometry-sequence ${instrumentLevel(game.instruments, "inner-product-tuner") > 0 ? "visible" : ""}`}
-                aria-label="Progression des fondations euclidiennes"
+                aria-hidden="true"
               >
                 <span className={instrumentLevel(game.instruments, "inner-product-tuner") > 0 ? "active" : ""}>⟨·,·⟩</span>
                 <span className={instrumentLevel(game.instruments, "schmidt-orthogonalizer") > 0 ? "active" : ""}>ON</span>
@@ -707,7 +764,7 @@ export default function Home() {
               <div
                 className={`vector-line vector-four ${game.instruments[3] > 0 ? "visible" : ""}`}
                 style={{ "--angle": "148deg", "--length": "31%" } as CSSProperties}
-                aria-label="Projection visuelle du quatrième vecteur de base e 4"
+                aria-hidden="true"
               >
                 <span>e₄</span>
               </div>
@@ -1249,7 +1306,7 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="economy-status" aria-live="polite">
+          <div className="economy-status">
             <strong>{game.boostUntil > game.lastTick ? `Production ×2 · ${Math.ceil((game.boostUntil - game.lastTick) / 1000)} s restantes` : `Série de bonnes réponses : ${game.streak}/3`}</strong>
             <span>Trois bonnes réponses consécutives déclenchent 60 secondes de production doublée. Une erreur ne rapporte rien, mais ne retire aucune coordonnée.</span>
             {pendingGate(game) && <span>Frontière du cycle {pendingGate(game)} : {game.gateValidations[pendingGate(game)!]?.length ?? 0}/3 types de questions validés dans le cycle précédent.</span>}
@@ -1275,18 +1332,15 @@ export default function Home() {
                 disabled={game.anomalies <= 0}
                 onClick={openAnomaly}
               >
-                {game.anomalies > 0 ? "Stabiliser maintenant" : "Aucune anomalie"}
+                {game.pendingQuestion ? "Reprendre la question" : game.anomalies > 0 ? "Stabiliser maintenant" : "Aucune anomalie"}
               </button>
             </section>
 
             <section className="anomaly-guide">
               <p>Révision adaptative</p>
               <h3>Le réseau cible les notions fragiles</h3>
-              <span>
-                {pendingGate(game)
-                  ? "À cette frontière, les anomalies portent sur les ateliers construits du cycle précédent. Réussissez trois types distincts pour valider l’entrée du suivant."
-                  : "Les anomalies puisent d’abord dans le secteur débloqué dont la maîtrise est la plus faible. Une erreur déclenche une correction, sans retirer de coordonnées."}
-              </span>
+              {gate ? <GateSteps gate={gate} keys={game.gateValidations[gate] ?? []} built={game.instruments} /> :
+                <span>Les questions alternent entre le cycle en cours, les erreurs à revoir et les acquis antérieurs.</span>}
               <div className="queue-indicator" aria-label={`${game.anomalies} anomalies sur 3`}>
                 {[0, 1, 2].map((index) => (
                   <span className={index < game.anomalies ? "filled" : ""} key={index} />
@@ -1324,12 +1378,14 @@ export default function Home() {
             </div>
           </div>
 
+          {activeTab === "atlas" && <LearningPanel history={game.questionHistory} highest={game.highestWorkshop} />}
           <div className="atlas-layout">
           <section className="mastery-section">
             <div className="subheading">
-              <h3>Maîtrise</h3>
+              <h3>Expérience</h3>
               <span>{game.correctAnswers} réponses justes</span>
             </div>
+            <p className="experience-hint">Ces jauges augmentent la production. Une erreur ne les fait pas baisser.</p>
             {(Object.keys(SECTOR_LABELS) as Sector[]).map((sector) => {
               const locked =
                 sector === "bases"
@@ -1479,6 +1535,20 @@ export default function Home() {
           </section>
           </div>
 
+          <div className="save-controls">
+            <button type="button" aria-pressed={comfort} onClick={() => {
+              setComfort(!comfort);
+              try { localStorage.setItem("eigenforge-comfort", comfort ? "no" : "yes"); } catch { /* Session only. */ }
+            }}>Lecture confort : {comfort ? "activée" : "désactivée"}</button>
+            <button type="button" onClick={exportGame}>Exporter la partie</button>
+            <button type="button" onClick={() => importFile.current?.click()}>Importer une partie</button>
+            <input ref={importFile} hidden type="file" accept=".json,application/json" aria-label="Fichier de partie"
+              onChange={event => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) void previewImport(file);
+              }} />
+          </div>
           <button
             type="button"
             className="reset-link"
@@ -1492,7 +1562,7 @@ export default function Home() {
 
       <footer>
         <span>Programme MPSI · MP · Algèbre linéaire</span>
-        <span>Sauvegarde locale automatique</span>
+        <span>{saveIssue ? "Partie non enregistrée" : "Sauvegarde locale automatique"}</span>
       </footer>
 
       {notice && <div className="toast" role="status">{notice}</div>}
@@ -1507,16 +1577,18 @@ export default function Home() {
           >
             <div className="question-topline">
               <div>
-                <p>{SECTOR_LABELS[question.sector]} · {question.eyebrow}</p>
-                <span>{question.id}</span>
+                <p>{SECTOR_LABELS[question.sector]} · {question.workshopId && !answer ? question.eyebrow.split(" · ").slice(0, 2).join(" · ") : question.eyebrow}</p>
+                {answer && <span>{question.id}</span>}
               </div>
               {!answer && (
-                <button type="button" onClick={closeQuestion} aria-label="Reporter cette anomalie">
-                  Plus tard
-                </button>
+                <div className="question-actions">
+                  <button type="button" onClick={closeQuestion}>Plus tard</button>
+                  <button type="button" onClick={skipQuestion} aria-describedby="skip-note">Passer</button>
+                </div>
               )}
             </div>
 
+            {!answer && <p className="skip-note" id="skip-note">« Plus tard » garde cette question. « Passer » la met en révision, consomme une anomalie et coupe la série, sans perte de coordonnées.</p>}
             <h2 id="question-title">
               <MathExpression text={question.prompt} />
             </h2>
@@ -1546,12 +1618,14 @@ export default function Home() {
             </div>
 
             {answer && (
-              <div className={`correction ${answer.correct ? "success" : "error"}`}>
+              <div tabIndex={-1} className={`correction ${answer.correct ? "success" : "error"}`}>
                 <div className="correction-result">
                   <span>{answer.correct ? "✓" : "×"}</span>
                   <div>
                     <p>{answer.correct ? "Structure stabilisée" : "La structure reste instable"}</p>
                     <strong>+{formatNumber(answer.reward)} coordonnées</strong>
+                    {progress && <p>{SKILL_LABELS[progress.status]}</p>}
+                    {unlocked && <p>Les trois objectifs du cycle {answer.gate} sont validés.</p>}
                   </div>
                 </div>
                 <div className="correction-block">
@@ -1569,7 +1643,7 @@ export default function Home() {
                   </div>}
                 </div>}
                 <button type="button" onClick={closeQuestion}>
-                  Revenir au réseau
+                  Retour aux anomalies
                 </button>
               </div>
             )}
@@ -1634,7 +1708,7 @@ export default function Home() {
               <section className="impact-card kept">
                 <p>Conservé</p>
                 <ul>
-                  <li>La maîtrise des <strong>{unlockedSectorCount}</strong> secteurs ouverts</li>
+                  <li>La maîtrise et l’expérience des <strong>{unlockedSectorCount}</strong> secteurs ouverts</li>
                   <li><strong>{game.correctAnswers}</strong> réponses justes</li>
                   <li>Tous les secteurs déjà révélés</li>
                   <li>Les invariants précédents</li>
@@ -1696,6 +1770,20 @@ export default function Home() {
         </div>
       )}
 
+      {pendingImport && (
+        <div className="modal-backdrop" role="presentation">
+          <section className="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="import-title">
+            <p>Sauvegarde du {new Date(pendingImport.lastTick).toLocaleString("fr-FR")}</p>
+            <h2 id="import-title">Remplacer la partie en cours ?</h2>
+            <span>{pendingImport.instruments.filter(n => n > 0).length} ateliers · {formatNumber(pendingImport.coordinates)} coordonnées · {pendingImport.invariants} invariants disponibles</span>
+            <div>
+              <button type="button" onClick={() => setPendingImport(null)}>Annuler</button>
+              <button type="button" onClick={() => replaceGame(pendingImport)}>Importer</button>
+            </div>
+          </section>
+        </div>
+      )}
+
       {confirmReset && (
         <div className="modal-backdrop" role="presentation">
           <section className="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="reset-title">
@@ -1704,7 +1792,7 @@ export default function Home() {
             <span>Coordonnées, instruments, maîtrise et invariants seront supprimés sur cet appareil.</span>
             <div>
               <button type="button" onClick={() => setConfirmReset(false)}>Annuler</button>
-              <button type="button" className="danger" onClick={resetGame}>Tout effacer</button>
+              <button type="button" className="danger" onClick={() => replaceGame()}>Tout effacer</button>
             </div>
           </section>
         </div>

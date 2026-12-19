@@ -22,6 +22,6 @@ if (
   window.addEventListener("load", () => {
     void navigator.serviceWorker.register("/eigenforge/sw.js", {
       scope: "/eigenforge/",
-    });
+    }).catch(() => { /* The cached exercise lab still works offline. */ });
   });
 }

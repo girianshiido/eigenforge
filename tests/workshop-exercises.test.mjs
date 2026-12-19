@@ -49,7 +49,9 @@ test("coordinate subspaces list only the constrained coordinates without ellipse
       assert.match(q.formula, /\| x_\{1\} = 0\}/);
       assert.match(q.explanation, /La première coordonnée est imposée/);
     }
-    const free = Number(q.explanation.match(/les (\d+) autres sont libres/)[1]);
+    const free = Number(q.formula.match(/ℝ\^\{(\d+)\}/)[1]) - k;
+    if (free === 1) assert.match(q.explanation, /la dernière est libre/);
+    else assert.ok(q.explanation.includes(`les ${free} autres sont libres`));
     assert.equal(Number(q.choices.find(c => c.correct).text), free);
   }
   assert.deepEqual([...cases].sort(), [1, 2, 3]);
@@ -60,6 +62,40 @@ function parseNumber(s) {
 }
 function parseMatrix(s) { const match = s.match(/⟦([^⟧]+)⟧/); assert.ok(match, s); return match[1].split(";").map(r => r.split(",").map(parseNumber)); }
 function parseVector(s) { return s.replace(/^[⟪(]|[⟫)]$/g, "").split(/[;,]/).map(x => parseNumber(x.trim())); }
+
+test("coordinate image and kernel statements list exactly the declared number of coordinates", () => seeded(() => {
+  const imageFamily = WORKSHOP_EXERCISE_FAMILIES.find(f => f.workshopId === "image-forge");
+  const kernelFamily = WORKSHOP_EXERCISE_FAMILIES.find(f => f.workshopId === "kernel-chamber");
+  const cases = new Set();
+  for (let draw = 0; draw < 600; draw++) {
+    const q = imageFamily.generateTask("image-dimension");
+    const [n, m] = [...q.formula.matchAll(/ℝ\^\{(\d+)\}/g)].map(match => Number(match[1]));
+    const input = q.formula.match(/Pour tout x = \(([^)]+)\)/)[1].split(" ; ");
+    const output = q.formula.match(/f\(x\) = \(([^)]+)\)/)[1].split(" ; ");
+    const r = output.filter(x => x !== "0").length;
+    assert.equal(n, m);
+    assert.equal(input.length, n);
+    assert.equal(output.length, m);
+    assert.deepEqual(input, Array.from({ length: n }, (_, i) => `x_{${i + 1}}`));
+    assert.deepEqual(output, input.map((x, i) => i < r ? x : "0"));
+    assert.ok(r >= 1 && r < n, "Exclude identity and zero maps in this task");
+    assert.doesNotMatch(q.formula, /…|⋯/);
+    for (const c of q.choices) assert.equal(Number(c.text) === r, c.correct);
+    cases.add(`${n}/${r}`);
+
+    const k = kernelFamily.generateTask("kernel-dimension");
+    const domain = Number(k.formula.match(/ℝ\^\{(\d+)\}/)[1]);
+    const codomain = Number(k.formula.match(/→ ℝ(?:\^\{(\d+)\})?/)[1] ?? 1);
+    const image = k.formula.match(/f\(x\) = (.+)\./)[1];
+    const expected = Array.from({ length: codomain }, (_, i) => `x_{${i + 1}}`);
+    assert.equal(image, codomain === 1 ? expected[0] : `(${expected.join(" ; ")})`);
+    assert.equal(k.formula.match(/Pour tout x = \(([^)]+)\)/)[1].split(" ; ").length, domain);
+    assert.doesNotMatch(k.formula, /…|⋯/);
+    for (const c of k.choices) assert.equal(Number(c.text) === domain - codomain, c.correct);
+  }
+  assert.equal(cases.size, 20, "Exercise all dimensions 3 to 7 and every nontrivial rank");
+}));
+
 function equal(a, b) {
   if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((x, i) => equal(x, b[i]));
   return typeof b === "number" && Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) < 1e-8;
@@ -139,15 +175,19 @@ test("all 68 workshops own five distinct selectable tasks and unlock in order", 
   });
 });
 
-test("68000 deterministic workshop draws have four distinct answers, one key and valid notation", () => seeded(() => {
+test("68000 deterministic workshop draws have valid binary or four-way choices, one key and valid notation", () => seeded(() => {
   for (const family of WORKSHOP_EXERCISE_FAMILIES) for (const task of family.tasks) {
     const statements = new Set();
     for (let i = 0; i < 200; i++) {
       const q = family.generateTask(task.id), context = `${family.id}/${task.id}`;
       assert.equal(q.workshopId, family.workshopId);
       assert.equal(q.taskKind, task.id);
-      assert.equal(q.choices.length, 4, context);
-      assert.equal(new Set(q.choices.map(c => c.text)).size, 4, context);
+      const options = q.choices.map(c => c.text);
+      if (options.length === 2) {
+        const signs = family.workshopId === "permutation-signature" || task.id === "determinant";
+        assert.deepEqual(options.sort(), signs ? ["-1", "1"] : task.id === "form-rank" ? ["0", "1"] : ["Non.", "Oui."], context);
+      } else assert.equal(options.length, 4, context);
+      assert.equal(new Set(options).size, options.length, context);
       assert.equal(q.choices.filter(c => c.correct).length, 1, context);
       assert.ok(q.prompt && q.formula && q.explanation, context);
       assert.doesNotMatch(JSON.stringify(q), /undefined|NaN|Infinity|ℝ\d|\+\s*-|\b1I\b/, context);

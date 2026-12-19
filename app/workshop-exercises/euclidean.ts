@@ -1,4 +1,5 @@
-import { task, int, nz, pick, distinct, V, C, M, R, lin, frac, vec, dot, add, scale, randomMatrix, diag, mul, mv, transpose, det, power, plus, times, blockDiag, number, vector, matrix, choice, yesno, computedMatrix, computedVector, type Matrix, type WorkshopTasks } from "./core.ts";
+import { numericDistractors } from "../distractors.ts";
+import { task, int, nz, pick, distinct, V, C, M, R, lin, frac, vec, dot, add, scale, randomMatrix, diag, mul, mv, transpose, det, power, plus, times, blockDiag, number, vector, matrix, choice, yesno, binary, computedMatrix, computedVector, type Matrix, type WorkshopTasks } from "./core.ts";
 
 const quarter = (k: number): Matrix => ([[[1, 0], [0, 1]], [[0, -1], [1, 0]], [[-1, 0], [0, -1]], [[0, 1], [-1, 0]]] as Matrix[])[((k % 4) + 4) % 4];
 const angle = (k: number) => ["0", "⟬π¦2⟭", "π", "⟬3π¦2⟭"][((k % 4) + 4) % 4];
@@ -6,36 +7,59 @@ const angle = (k: number) => ["0", "⟬π¦2⟭", "π", "⟬3π¦2⟭"][((k % 4)
 export const euclidean: WorkshopTasks = {
   "inner-product-tuner": [
     task("scalar-product", "Calculer un produit scalaire", () => { const u = vec(3), v = vec(3); return number("Calculer ⟨u,v⟩.", `ℝ³ est muni du produit scalaire usuel ; u = ${V(u)}, v = ${V(v)}.`, dot(u, v), "On additionne les produits des coordonnées de même indice.", { kind: "dot", inputs: [u, v], expected: dot(u, v) }); }),
-    task("norm", "Calculer une norme", () => { const k = int(1, 4), u = [3 * k, 4 * k]; return number("Quelle est la norme de u ?", `Dans le plan euclidien usuel, u = ${V(u)}.`, 5 * k, "La norme est la racine carrée de la somme des carrés des coordonnées."); }),
+    task("norm", "Calculer une norme", () => { const [a, b, d] = pick([[3, 4, 5], [5, 12, 13], [8, 15, 17], [7, 24, 25]]), u = [a * pick([-1, 1]), b * pick([-1, 1])]; return number("Quelle est la norme de u ?", `Dans le plan euclidien usuel, u = ${V(u)}.`, d, `Le carré de la norme vaut ${a}² + ${b}² = ${d * d}, donc ‖u‖ = ${d}.`); }),
     task("distance", "Calculer une distance au carré", () => { const u = vec(3), v = vec(3), d = add(u, scale(-1, v)); return number("Calculer d(u,v)².", `Dans ℝ³ euclidien usuel, u = ${V(u)}, v = ${V(v)}.`, dot(d, d), "La distance au carré est ‖u−v‖².", { kind: "distance-squared", inputs: [u, v], expected: dot(d, d) }); }),
-    task("angle", "Calculer le cosinus d’un angle", () => { const a = pick([3, -3]), b = pick([4, -4]); return choice("Quel est le cosinus de l’angle entre u et v ?", `u = (1 ; 0), v = ${V([a, b])}, produit scalaire usuel.`, frac(a, 5), [frac(-a, 5), frac(b, 5), "0"], "Le cosinus est ⟨u,v⟩/(‖u‖‖v‖) = a/5."); }),
+    task("angle", "Calculer le cosinus d’un angle", () => { const a = pick([3, -3]), b = pick([4, -4]); return choice("Quel est le cosinus de l’angle entre u et v ?", `u = (1 ; 0), v = ${V([a, b])}, produit scalaire usuel.`, frac(a, 5), [frac(-a, 5), frac(b, 5), "0"], `Le cosinus vaut ⟨u,v⟩/(‖u‖‖v‖) = ${frac(a, 5)}.`); }),
     task("cauchy-equality", "Reconnaître l’égalité dans Cauchy–Schwarz", () => { const a = nz(), k = nz(), u = [1, a]; return choice("Pour quel vecteur v a-t-on |⟨u,v⟩| = ‖u‖‖v‖ ?", `u = ${V(u)} dans le plan euclidien usuel.`, V(scale(k, u)), [1, 2, 3].map(d => V([k, a * k + d])), "L’égalité dans Cauchy–Schwarz caractérise les vecteurs colinéaires."); }),
   ],
   "schmidt-orthogonalizer": [
     task("orthogonalize", "Retirer une composante parallèle", () => { const a = nz(), b = nz(); return vector("Quel vecteur w = v − ⟨v,u⟩u est orthogonal à u ?", `u = (1 ; 0), v = ${V([a, b])}, produit scalaire usuel.`, [0, b], "u est unitaire ; on retranche la première coordonnée de v."); }),
     task("normalize", "Normaliser un vecteur non nul", () => { const s = pick([-1, 1]), t = pick([-1, 1]); return choice("Quel est le vecteur u/‖u‖ ?", `u = ${V([3 * s, 4 * t])}`, V([frac(3 * s, 5), frac(4 * t, 5)]), [V([frac(-3 * s, 5), frac(4 * t, 5)]), V([3 * s, 4 * t]), V([frac(3 * s, 25), frac(4 * t, 25)])], "La norme de u vaut 5 ; on divise chaque coordonnée par 5."); }),
-    task("schmidt-step", "Calculer le deuxième vecteur de Gram–Schmidt", () => { const a = nz(), b = nz(); return choice("Quel deuxième vecteur unitaire donne Gram–Schmidt dans cet ordre ?", `u = (1 ; 0), v = ${V([a, b])}`, V([0, Math.sign(b)]), [V([0, -Math.sign(b)]), V([1, 0]), V([-1, 0])], "Après retrait de la projection sur u, il reste (0;b), que l’on divise par |b|. Le signe est imposé par l’algorithme."); }),
+    task("schmidt-step", "Calculer le deuxième vecteur de Gram–Schmidt", () => {
+      const [x, y, d] = pick([[3, 4, 5], [4, -3, 5], [-5, 12, 13], [12, 5, 13]]);
+      const a = pick([-2, -1, 1, 2]), b = pick([-1, 1]);
+      const u = [x, y], w = [-b * y, b * x], v = add(scale(a, u), w);
+      const unit = (p: number[]) => V(p.map(t => frac(t, d)));
+      return choice("Quel est le deuxième vecteur unitaire obtenu par Gram–Schmidt ?",
+        `On orthonormalise (u, v) dans cet ordre pour le produit scalaire usuel. u = ${V(u)}, v = ${V(v)}.`,
+        unit(w), [unit(scale(-1, w)), unit(u), unit(scale(-1, u))],
+        `On retranche à v sa projection sur la droite engendrée par u, soit ${lin([a], ["u"])}. Le reste ${V(w)} est de norme ${d}. On le divise par ${d} en conservant son sens.`);
+    }),
     task("complete-oriented", "Compléter une base orthonormée directe", () => { const a = pick([3, -3]), b = pick([4, -4]); return choice("Quel vecteur v complète u en une base orthonormée directe ?", `u = ${V([frac(a, 5), frac(b, 5)])}, orientation canonique.`, V([frac(-b, 5), frac(a, 5)]), [V([frac(b, 5), frac(-a, 5)]), V([frac(a, 5), frac(b, 5)]), V([-b, a])], "Une rotation d’un quart de tour direct transforme (a/5;b/5) en (−b/5;a/5)."); }),
-    task("projection-coefficient", "Calculer le coefficient d’orthogonalisation", () => { const a = nz(), b = nz(), c = nz(); return choice("Quel scalaire t rend v − tu orthogonal à u ?", `u = (1 ; ${a}), v = ${V([b, c])}`, frac(b + a * c, 1 + a * a), [frac(b + a * c + 1, 1 + a * a), frac(b + a * c - 1, 1 + a * a), frac(b + a * c + 2, 1 + a * a)], "La condition ⟨v−tu,u⟩=0 donne t=⟨v,u⟩/⟨u,u⟩."); }),
+    task("projection-coefficient", "Calculer le coefficient d’orthogonalisation", () => { const a = nz(), b = nz(), c = nz(); return choice("Quel scalaire t rend v − tu orthogonal à u ?", `u = (1 ; ${a}), v = ${V([b, c])}`, frac(b + a * c, 1 + a * a), numericDistractors("", b + a * c, [b - a * c, c + a * b]).map(n => frac(Number(n), 1 + a * a)), "La condition ⟨v−tu,u⟩=0 donne t=⟨v,u⟩/⟨u,u⟩."); }),
   ],
   "orthogonal-chamber": [
     task("orthogonal-line", "Déterminer l’orthogonal d’une droite", () => { const a = nz(); return choice("Quel est F^{⊥} ?", `F = Vect((1 ; ${a})) dans ℝ² euclidien usuel.`, `Vect((${ -a} ; 1))`, ["Vect((1 ; 0))", "ℝ²", "{0}"], "Les vecteurs orthogonaux satisfont x+ay=0."); }),
     task("dimension", "Calculer la dimension d’un orthogonal", () => { const n = int(3, 8), r = int(1, n - 1); return number("Quelle est dim(F^{⊥}) ?", `E est euclidien de dimension ${n}, dim(F) = ${r}.`, n - r, "E = F ⊕ F^{⊥}, donc les dimensions s’additionnent."); }),
     task("complete-coordinate", "Imposer l’orthogonalité par un paramètre", () => { const a = nz(), b = nz(), c = nz(); return number("Quelle valeur de t rend u et v orthogonaux ?", `u = (1 ; ${a} ; 1), v = (${b} ; ${c} ; t)`, -b - a * c, "Le produit scalaire b+ac+t doit s’annuler."); }),
-    task("double-orthogonal", "Calculer un double orthogonal", () => { const a = nz(), n = int(3, 6); return number("Quelle est dim((F^{⊥})^{⊥}) ?", `F = Vect((1 ; ${a} ; 0 ; … ; 0)) dans ${R(n)} euclidien.`, 1, "En dimension finie, le double orthogonal est F lui-même ; ici F est une droite."); }),
+    task("double-orthogonal", "Calculer un double orthogonal", () => {
+      const n = int(3, 6), r = int(1, n - 1), a = nz();
+      const vectors = Array.from({ length: r }, (_, i) =>
+        V(Array.from({ length: n }, (_, j) => j === i ? 1 : j === n - 1 ? a : 0)));
+      return number("Quelle est dim((F^{⊥})^{⊥}) ?",
+        `Dans ${R(n)} euclidien, F = Vect(${vectors.join(", ")}).`, r,
+        `En dimension finie, (F^{⊥})^{⊥} = F. Les vecteurs affichés sont libres grâce aux coordonnées d’indices 1 à ${r}. Donc dim(F) = ${r}.`);
+    }),
     task("orthogonal-intersection", "Utiliser l’orthogonal d’une somme", () => { const n = int(4, 7), f = int(1, 2), g = int(1, 2); return number("Quelle est dim(F^{⊥} ∩ G^{⊥}) ?", `E est euclidien de dimension ${n}, F ⊥ G, dim(F) = ${f}, dim(G) = ${g}.`, n - f - g, "F^{⊥} ∩ G^{⊥} = (F+G)^{⊥} ; l’orthogonalité rend la somme directe."); }),
   ],
   "metric-projector": [
     task("coordinate-plane", "Projeter sur un plan de coordonnées", () => { const u = vec(3); return vector("Quelle est la projection orthogonale de u sur F ?", `F = {(x ; y ; z) | z = 0}, u = ${V(u)}. Produit scalaire usuel.`, [u[0], u[1], 0], "On conserve les deux coordonnées dans le plan et on annule la composante normale."); }),
-    task("oblique-line", "Projeter sur une droite non canonique", () => { const a = nz(), u = vec(), numerator = u[0] + a * u[1], denominator = 1 + a * a; return choice("Quelle est la projection orthogonale de u sur F ?", `F = Vect((1 ; ${a})), u = ${V(u)}. Produit scalaire usuel.`, V([frac(numerator, denominator), frac(a * numerator, denominator)]), [V([frac(numerator + 1, denominator), frac(a * numerator, denominator)]), V([frac(numerator, denominator), frac(a * numerator + 1, denominator)]), V([frac(numerator - 1, denominator), frac(a * numerator - 1, denominator)])], "p_F(u)=⟨u,v⟩v/‖v‖² avec v=(1;a)."); }),
-    task("distance-line", "Calculer une distance à une droite", () => { const a = nz(), b = nz(); return choice("Quelle est la distance de u à F ?", `F = Vect((1 ; 1)), u = ${V([a, b])}. Produit scalaire usuel.`, frac(Math.abs(a - b), 1) === "0" ? "0" : `⟬${Math.abs(a - b)}¦√2⟭`, [`⟬${Math.abs(a - b) + 1}¦√2⟭`, `⟬${Math.abs(a - b) + 2}¦√2⟭`, `⟬${Math.abs(a - b) + 3}¦√2⟭`], "La composante normale sur (1;−1)/√2 a pour valeur absolue |a−b|/√2."); }),
+    task("oblique-line", "Projeter sur une droite non canonique", () => { const a = nz(), u = vec(), numerator = u[0] + a * u[1], denominator = 1 + a * a; return choice("Quelle est la projection orthogonale de u sur F ?", `F = Vect((1 ; ${a})), u = ${V(u)}. Produit scalaire usuel.`, V([frac(numerator, denominator), frac(a * numerator, denominator)]), numericDistractors("", numerator, [u[0] - a * u[1], u[1] + a * u[0]]).map(x => V([frac(Number(x), denominator), frac(a * Number(x), denominator)])), `Pour v = ${V([1, a])}, le coefficient de projection ⟨u,v⟩/‖v‖² vaut ${frac(numerator, denominator)}.`); }),
+    task("distance-line", "Calculer une distance à une droite", () => {
+      const a = nz(), b = nz(), s = pick([1, -1]);
+      const d = Math.abs(b - s * a);
+      const format = (n: number) => n ? `⟬${n}¦√2⟭` : "0";
+      return choice("Quelle est la distance de u à F ?", `F = Vect((1 ; ${s})), u = ${V([a, b])}. Produit scalaire usuel.`,
+        format(d), numericDistractors("distance", d, [Math.abs(b + s * a), Math.abs(b), Math.abs(a)]).map(n => format(Number(n))),
+        `Un vecteur normal est ${V([-s, 1])}, de norme √2. La valeur absolue de son produit scalaire avec u vaut ${d}.`);
+    }),
     task("projection-matrix", "Construire une matrice de projection orthogonale", () => { const a = nz(), d = 1 + a * a; return choice("Quelle est la matrice de p_F dans la base canonique ?", `F = Vect((1 ; ${a})) dans le plan euclidien usuel.`, M([[frac(1, d), frac(a, d)], [frac(a, d), frac(a * a, d)]]), [M([[1, a], [0, 0]]), M([[1, 0], [0, 0]]), M([[0, 0], [0, 1]])], "La matrice est vvᵀ/(vᵀv) pour v=(1;a), ce qui donne une matrice symétrique et idempotente."); }),
-    task("least-squares", "Minimiser une distance à une droite", () => { const a = nz(), b = nz(), c = nz(); return choice("Pour quelle valeur de t la distance ‖u − tv‖ est-elle minimale ?", `u = ${V([b, c])}, v = (1 ; ${a}), produit scalaire usuel.`, frac(b + a * c, 1 + a * a), [frac(b + a * c + 1, 1 + a * a), frac(b + a * c - 1, 1 + a * a), frac(b + a * c + 2, 1 + a * a)], "Le minimiseur est le coefficient de la projection : t=⟨u,v⟩/‖v‖²."); }),
+    task("least-squares", "Minimiser une distance à une droite", () => { const a = nz(), b = nz(), c = nz(); return choice("Pour quelle valeur de t la distance ‖u − tv‖ est-elle minimale ?", `u = ${V([b, c])}, v = (1 ; ${a}), produit scalaire usuel.`, frac(b + a * c, 1 + a * a), numericDistractors("", b + a * c, [b - a * c, c + a * b]).map(n => frac(Number(n), 1 + a * a)), "Le minimiseur est le coefficient de la projection : t=⟨u,v⟩/‖v‖²."); }),
   ],
   "orthogonal-matrix-gate": [
     task("orthogonality", "Vérifier une matrice orthogonale", () => { const a = pick([-1, 1, 2]), b = pick([-1, 1]); return yesno("A est-elle orthogonale ?", `A = ${M([[0, a], [b, 0]])}`, Math.abs(a) === 1, "Les colonnes sont orthogonales ; il faut aussi qu’elles soient toutes de norme 1."); }),
     task("inverse", "Inverser une matrice orthogonale", () => { const a = quarter(pick([1, 3])); return computedMatrix("Calculer Q⁻¹.", `Q = ${M(a)}`, "inverse", [a], transpose(a), "Pour une matrice orthogonale, l’inverse est la transposée."); }),
-    task("determinant", "Calculer le déterminant d’une matrice orthogonale", () => { const a = blockDiag(quarter(int(0, 3)), [[pick([-1, 1])]]); return number("Quel est det(Q) ?", `Q = ${M(a)}`, det(a), "Le bloc de rotation a déterminant 1 ; le dernier coefficient diagonal donne le signe.", { kind: "det", inputs: [a], expected: det(a) }); }),
+    task("determinant", "Calculer le déterminant d’une matrice orthogonale", () => { const a = blockDiag(quarter(int(0, 3)), [[pick([-1, 1])]]); return binary("Quel est det(Q) ?", `Q = ${M(a)}`, String(det(a)), String(-det(a)), "Le bloc de rotation a déterminant 1 ; le dernier coefficient diagonal donne le signe.", { kind: "det", inputs: [a], expected: det(a) }); }),
     task("complete-column", "Compléter une matrice orthogonale directe", () => { const a = pick([3, -3]), b = pick([4, -4]); return choice("Quelle seconde colonne rend Q orthogonale de déterminant 1 ?", `La première colonne de Q est ${C([frac(a, 5), frac(b, 5)])}.`, C([frac(-b, 5), frac(a, 5)]), [C([frac(b, 5), frac(-a, 5)]), C([frac(a, 5), frac(b, 5)]), C([-b, a])], "La seconde colonne est obtenue par un quart de tour direct de la première."); }),
     task("preserve-norm", "Utiliser la conservation de la norme", () => { const n = int(2, 8); return number("Quelle est la norme de Qx ?", `Q est orthogonale et ‖x‖ = ${n}.`, n, "QᵀQ=I implique ‖Qx‖²=xᵀQᵀQx=‖x‖²."); }),
   ],
@@ -71,7 +95,7 @@ export const euclidean: WorkshopTasks = {
   "isometry-reducer": [
     task("fixed-dimension", "Lire la dimension de l’espace fixe", () => { const k = pick([1, 2, 3]), s = pick([-1, 1]), q = blockDiag(quarter(k), [[s]]); return number("Quelle est dim(Ker(Q−I)) ?", `Q = ${M(q)}`, s === 1 ? 1 : 0, "Une rotation plane d’angle non nul modulo 2π ne fixe aucun vecteur non nul ; le dernier bloc contribue une direction si son signe est +1."); }),
     task("orientation", "Lire l’orientation dans les blocs", () => { const k = int(0, 3), s = pick([-1, 1]), q = blockDiag(quarter(k), [[s]]); return yesno("L’isométrie est-elle directe ?", `Q = ${M(q)}`, s === 1, "Les blocs de rotation ont déterminant 1 ; le signe du bloc restant décide de l’orientation."); }),
-    task("trace-angle", "Retrouver un cosinus par la trace en dimension trois", () => { const k = pick([0, 1, 2]), cosine = k === 0 ? 1 : k === 1 ? 0 : -1; return number("Quelle est la valeur de cos θ ?", `Q est une rotation de ℝ³ d’angle θ et tr(Q) = ${1 + 2 * cosine}.`, cosine, "La forme réduite est diag(1,R_θ), donc tr(Q)=1+2cos θ."); }),
+    task("trace-angle", "Retrouver un cosinus par la trace en dimension trois", () => { const k = pick([0, 1, 2]), cosine = k === 0 ? 1 : k === 1 ? 0 : -1; return choice("Quelle est la valeur de cos θ ?", `Q est une rotation de ℝ³ d’angle θ et tr(Q) = ${1 + 2 * cosine}.`, String(cosine), ["-1", "0", "1", frac(pick([-1, 1]), 2)], "La forme réduite est diag(1,R_θ), donc tr(Q)=1+2cos θ."); }),
     task("block-power", "Élever une forme orthogonale réduite à une puissance", () => { const k = pick([1, 3]), s = pick([-1, 1]), n = int(2, 5), q = blockDiag(quarter(k), [[s]]); return computedMatrix(`Calculer Q^{${n}}.`, `Q = ${M(q)}`, "power", [q, n], power(q, n), "Les blocs se traitent séparément : multiplier l’angle par n et élever le signe à la puissance n."); }),
     task("real-diagonalization", "Distinguer réduction orthogonale et diagonalisation réelle", () => { const k = pick([1, 2, 3]), q = blockDiag(quarter(k), [[1]]); return yesno("Q est-elle diagonalisable sur ℝ ?", `Q = ${M(q)}`, k === 2, "Les blocs de rotation sont diagonalisables sur ℝ seulement pour les angles 0 ou π ; un quart de tour a des valeurs propres non réelles."); }),
   ],

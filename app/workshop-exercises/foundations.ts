@@ -1,4 +1,5 @@
-import { task, int, nz, pick, V, R, lin, vec, add, scale, number, vector, choice, yesno, type WorkshopTasks } from "./core.ts";
+import { shuffled } from "../distractors.ts";
+import { task, int, nz, pick, V, R, lin, polynomial, vec, add, scale, number, vector, choice, yesno, type WorkshopTasks } from "./core.ts";
 
 export const foundations: WorkshopTasks = {
   "axis-generator": [
@@ -28,7 +29,7 @@ export const foundations: WorkshopTasks = {
     task("coordinate-subspace", "Compter les coordonnées libres", () => {
       const n = int(4, 8), k = int(1, 3);
       const constraints = Array.from({ length: k }, (_, i) => `x_{${i + 1}}`).join(" = ") + " = 0";
-      return number("Quelle est la dimension de F ?", `F = {x ∈ ${R(n)} | ${constraints}}`, n - k, `${k === 1 ? "La première coordonnée est imposée" : `Les ${k} premières coordonnées sont imposées`} ; les ${n - k} autres sont libres.`);
+      return number("Quelle est la dimension de F ?", `F = {x ∈ ${R(n)} | ${constraints}}`, n - k, `${k === 1 ? "La première coordonnée est imposée" : `Les ${k} premières coordonnées sont imposées`} ; ${n - k === 1 ? "la dernière est libre" : `les ${n - k} autres sont libres`}.`);
     }),
     task("too-many-vectors", "Comparer cardinal et dimension", () => { const n = int(4, 8); return choice("Que peut-on affirmer de cette famille ?", `F contient ${n + 1} vecteurs de ${R(n)}.`, "Elle est nécessairement liée.", ["Elle est nécessairement libre.", "Elle est nécessairement génératrice.", "Elle est nécessairement une base."], "Une famille de cardinal strictement supérieur à la dimension est liée."); }),
     task("polynomial-dimension", "Reconnaître un espace de dimension supérieure", () => { const n = int(3, 7); return number("Quelle est la dimension de ℝ_n[X] ?", `n = ${n} ; ℝ_n[X] désigne les polynômes de degré au plus n.`, n + 1, `La base (1, X, …, X^{${n}}) contient ${n + 1} vecteurs.`); }),
@@ -37,25 +38,60 @@ export const foundations: WorkshopTasks = {
     task("linear-combination", "Former une combinaison d’une famille", () => { const a = nz(), b = nz(), k = nz(); return vector("Calculer u + kv.", `u = ${V([a, 1])}, v = ${V([1, b])}, k = ${k}`, [a + k, 1 + k * b], "On multiplie v par k puis on ajoute u."); }),
     task("dependence-relation", "Écrire une relation de dépendance", () => { const a = nz(), b = nz(); return choice("Quelle relation est vérifiée par u, v et w ?", `u = (1 ; 0), v = (0 ; 1), w = ${V([a, b])}`, `w = ${lin([a, b], ["u", "v"])}`, [`w = ${lin([a + 1, b], ["u", "v"])}`, `w = ${lin([a, b + 1], ["u", "v"])}`, `w = ${lin([-a, -b], ["u", "v"])}`], "Les deux coordonnées de w sont les coefficients devant u et v."); }),
     task("generating", "Décider si une famille engendre le plan", () => { const a = nz(), b = pick([0, nz()]); return yesno("Cette famille est-elle génératrice de ℝ² ?", `F = ((1 ; 0), (${a} ; 0), (0 ; ${b}))`, b !== 0, b ? "La famille contient deux directions indépendantes." : "Tous les vecteurs sont sur l’axe des abscisses."); }),
-    task("extract-pair", "Choisir une sous-famille génératrice", () => { const a = nz(); return choice("Quel couple extrait de F engendre le même espace que F ?", `F = (u, v, w), u = (1 ; 0), v = (${a} ; 0), w = (0 ; 1)`, "(u, w)", ["(u, v)", "(u, u)", "(v, v)"], "u et w engendrent ℝ² ; les autres couples restent sur une droite."); }),
+    task("extract-pair", "Choisir une sous-famille génératrice", () => {
+      const a = nz(), b = nz();
+      const names = ["u", "v", "w", "z"];
+      const outside = int(0, 3);
+      const points = [1, 2, -1, 3].map((k, i) => i === outside ? [b, a * b + 1] : [k, k * a]);
+      const parallel = names.filter((_, i) => i !== outside);
+      const pair = (x: string, y: string) => V([x, y].sort((p, q) => names.indexOf(p) - names.indexOf(q)));
+      return choice("Quel couple proposé engendre le même espace que F ?",
+        "F = (u, v, w, z) avec " + names.map((x, i) => x + " = " + V(points[i])).join(", "),
+        pair(names[outside], pick(parallel)),
+        [pair(parallel[0], parallel[1]), pair(parallel[0], parallel[2]), pair(parallel[1], parallel[2])],
+        `Seul ${names[outside]} est hors de la droite dirigée par ${V([1, a])}. Avec chacun des trois autres vecteurs, il engendre ℝ².`);
+    }),
     task("add-dependent", "Ajouter un vecteur déjà engendré", () => { const n = int(2, 6), a = nz(); return number("Quel est le rang de la famille obtenue ?", `(e₁, …, e_{${n}}) est une base ; on lui ajoute ${lin([a, 1], ["e₁", "e₂"])}.`, n, "Ajouter une combinaison des vecteurs présents ne change pas l’espace engendré."); }),
   ],
   "freedom-tester": [
     task("parameter-free", "Trouver un paramètre de dépendance", () => { const a = nz(), b = nz(); return number("Pour quelle valeur de t la famille (u, v) est-elle liée ?", `u = (1 ; ${a}), v = (${b} ; t)`, a * b, "La première coordonnée impose v = bu ; la seconde doit alors valoir ab."); }),
     task("zero-vector", "Détecter une dépendance immédiate", () => { const u = vec(3); return choice("Quelle relation non triviale prouve que (u, 0) est liée ?", `u = ${V(u)}`, "0u + 1·0 = 0", ["0u + 0·0 = 0", "u = u", "0 = 0 sans coefficients de la famille"], "Le coefficient du vecteur nul vaut 1 : les coefficients ne sont pas tous nuls."); }, true),
     task("triangular-family", "Tester une famille triangulaire", () => { const a = nz(), b = nz(), c = pick([0, nz()]); return yesno("Cette famille de ℝ³ est-elle libre ?", `F = (${V([a, 0, 0])}, ${V([1, b, 0])}, ${V([2, 1, c])})`, c !== 0, c ? "Les trois coordonnées successives forcent tous les coefficients à s’annuler." : "Trois vecteurs du plan z = 0 sont liés."); }),
-    task("polynomial-family", "Tester l’indépendance de polynômes", () => { const a = nz(), b = nz(); return yesno("La famille (P, Q) est-elle libre ?", `P(X) = X ${a < 0 ? "−" : "+"} ${Math.abs(a)}, Q(X) = X² ${b < 0 ? "−" : "+"} ${Math.abs(b)}`, true, "Deux polynômes non nuls de degrés différents sont linéairement indépendants."); }),
+    task("polynomial-family", "Tester l’indépendance de polynômes", () => {
+      const a = nz(), b = nz(), c = pick([0, nz()]);
+      return yesno("La famille (P, Q) est-elle libre ?",
+        `P(X) = ${polynomial([a, 1])}, Q(X) = ${polynomial([a * b + c, b])}`,
+        c !== 0, c ? `Q − (${b})P est la constante non nulle ${c}. Q n’est donc pas proportionnel à P.` :
+          `Q = ${lin([b], ["P"])}. La famille est liée.`);
+    }),
     task("free-bound", "Borner le cardinal d’une famille libre", () => { const n = int(2, 8), k = int(1, n); return number("Combien de vecteurs au maximum peut-on encore ajouter en gardant la liberté ?", `dim(E) = ${n} et F est une famille libre de ${k} vecteurs.`, n - k, "Une famille libre peut être complétée en une base ; une base compte dim(E) vecteurs."); }),
   ],
   "basis-extractor": [
-    task("recognize-basis", "Reconnaître une base triangulaire", () => { const a = nz(); return choice("Quel couple est une base de ℝ² ?", `a = ${a}`, `((1 ; 0), (${a} ; 1))`, [`((1 ; 0), (${a} ; 0))`, "((0 ; 0), (0 ; 1))", "((1 ; 1), (2 ; 2))"], "Le premier couple contient deux directions indépendantes ; les autres sont liés."); }),
+    task("recognize-basis", "Reconnaître une base triangulaire", () => {
+      const a = nz(), b = nz(), c = nz(), swap = Math.random() < 0.5;
+      const pair = (u: number[], v: number[]) => "(" + (swap ? [V(v), V(u)] : [V(u), V(v)]).join(", ") + ")";
+      const basis = pair([b, 0], [a, c]);
+      const wrong = shuffled([1, 2, -1, -2]).slice(0, 3).map(k => {
+        const u = [b, k === 1 ? 0 : k];
+        return pair(u, scale(k, u));
+      });
+      return choice("Quel couple est une base de ℝ² ?", "Les vecteurs sont donnés dans la base canonique.",
+        basis, wrong, `Le déterminant du couple ${basis} vaut ${(swap ? -1 : 1) * b * c}. Il est non nul. Les autres couples sont colinéaires.`);
+    }),
     task("basis-coordinates", "Calculer des coordonnées dans une base", () => { const p = nz(), x = nz(), y = nz(); return vector("Quelles sont les coordonnées de x dans B ?", `B = ((1 ; 0), (${p} ; 1)), x = ${V([x, y])}`, [x - p * y, y], "La seconde coordonnée donne β ; la première donne α = x₁ − pβ."); }),
     task("reconstruct", "Reconstruire un vecteur à partir de ses coordonnées", () => { const p = nz(), a = nz(), b = nz(); return vector("Quelles sont les coordonnées canoniques de x ?", `B = ((1 ; 0), (${p} ; 1)) et [x]_B = ${V([a, b])}`, [a + p * b, b], "On combine les deux vecteurs de B avec les coefficients donnés."); }),
     task("complete-basis", "Compléter une famille libre", () => { const n = int(3, 8), k = int(1, n - 1); return number("Combien de vecteurs faut-il ajouter pour obtenir une base ?", `dim(E) = ${n} et F est libre de cardinal ${k}.`, n - k, "Le théorème de la base incomplète permet d’atteindre exactement dim(E) vecteurs."); }),
     task("extract-count", "Extraire une base d’une famille génératrice", () => { const n = int(2, 6), extra = int(1, 4); return number("Combien de vecteurs faut-il supprimer pour extraire une base ?", `dim(E) = ${n} et G est génératrice de cardinal ${n + extra}.`, extra, `Une base extraite garde ${n} vecteurs parmi ${n + extra}.`); }),
   ],
   "rank-compressor": [
-    task("rank-axis", "Calculer le rang d’une famille colinéaire", () => { const a = nz(), b = nz(); return number("Quel est le rang de F ?", `F = ((1 ; ${a}), (${b} ; ${a * b}), (0 ; 0))`, 1, "La famille contient un vecteur non nul et tous les autres en sont des multiples."); }),
+    task("rank-axis", "Déterminer le rang d’une famille de l’espace", () => {
+      const a = nz(), b = nz(), offset = pick([0, nz()]);
+      const data = shuffled([V([1, a, 1]), V([b, a * b + offset, b]), V([-2, -2 * a, -2])]);
+      return choice("Quel est le rang de F ?", "F = (" + data.join(", ") + ")",
+        offset ? "2" : "1", ["0", offset ? "1" : "2", "3"],
+        offset ? `Le mineur sur les deux premières coordonnées de ${V([1, a, 1])} et ${V([b, a * b + offset, b])} vaut ${offset}. Le troisième vecteur restant est colinéaire au premier des deux.` :
+          `Tous les vecteurs sont des multiples de ${V([1, a, 1])}, qui est non nul.`);
+    }),
     task("rank-parameter", "Étudier le rang selon un paramètre", () => { const a = pick([0, nz()]); return number("Quel est le rang de F ?", `F = ((1 ; 0 ; 0), (0 ; 1 ; 0), (1 ; 1 ; ${a}))`, a === 0 ? 2 : 3, a === 0 ? "Le troisième vecteur est la somme des deux premiers." : "La troisième coordonnée apporte une direction indépendante."); }),
     task("rank-extraction", "Relier rang et famille libre maximale", () => { const r = int(1, 5); return number("Quel est le cardinal maximal d’une sous-famille libre ?", `La famille F a pour rang ${r}.`, r, "Le rang est le cardinal d’une base extraite de la famille."); }),
     task("rank-append", "Suivre le rang après ajout d’un vecteur", () => {
@@ -67,9 +103,13 @@ export const foundations: WorkshopTasks = {
   ],
   "subspace-generator": [
     task("homogeneous", "Reconnaître un noyau comme sous-espace", () => { const a = nz(), b = nz(); return choice("Lequel de ces ensembles est un sous-espace de ℝ² ?", `L(x, y) = ${lin([a, b])}`, "{(x ; y) | L(x, y) = 0}", ["{(x ; y) | L(x, y) = 1}", "{(x ; y) | L(x, y) > 0}", "{(x ; y) | L(x, y) = −1}"], "Le noyau d’une forme linéaire est un sous-espace ; les autres ensembles ne contiennent pas le vecteur nul."); }),
-    task("span-membership", "Reconnaître un vecteur engendré", () => { const a = nz(), k = nz(); return choice("Quel vecteur appartient à F ?", `F = Vect((1 ; ${a}))`, V([k, a * k]), [1, 2, 3].map(d => V([k, a * k + d])), "Les vecteurs de F vérifient y = ax."); }),
+    task("span-membership", "Reconnaître un vecteur engendré", () => { const a = nz(), k = nz(); return choice("Quel vecteur appartient à F ?", `F = Vect((1 ; ${a}))`, V([k, a * k]), shuffled([-3, -2, -1, 1, 2, 3]).map(d => V([k, a * k + d])), `Les vecteurs de F vérifient y = ${lin([a])}.`); }),
     task("span-equation", "Écrire une équation de l’espace engendré", () => { const a = nz(); return choice("Quelle équation définit F ?", `F = Vect((1 ; ${a}))`, `${lin([-a, 1])} = 0`, [`${lin([a, 1])} = 0`, "x = 0", "y = 0"], "Tout multiple de (1 ; a) vérifie y = ax, et réciproquement."); }),
-    task("union", "Distinguer union et somme", () => { const a = nz(); return yesno("F ∪ G est-il un sous-espace vectoriel ?", `F = Vect((1 ; 0)), G = Vect((${a} ; 1))`, false, "Les deux droites sont distinctes. La somme d’un vecteur non nul de chacune n’appartient à aucune des deux droites."); }),
+    task("union", "Distinguer union et somme", () => {
+      const a = nz(), b = pick([0, nz()]);
+      return yesno("F ∪ G est-il un sous-espace vectoriel ?", `F = Vect((1 ; 0)), G = Vect(${V([a, b])})`,
+        b === 0, b ? "La somme des deux vecteurs directeurs n’appartient à aucune de ces deux droites distinctes." : "Les deux droites sont confondues. Leur union est donc une droite vectorielle.");
+    }),
     task("polynomial-kernel", "Décrire un sous-espace de polynômes", () => { const n = int(2, 5), a = nz(); return number("Quelle est la dimension de F ?", `F = {P ∈ ℝ_{${n}}[X] | P(${a}) = 0}`, n, `L’évaluation en ${a} est une forme linéaire non nulle sur un espace de dimension ${n + 1}.`); }),
   ],
   "intersection-chamber": [

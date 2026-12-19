@@ -8,6 +8,11 @@ test("question headings reserve space below the last line for unclipped subscrip
   assert.match(css, /\.lab-question-copy h2,\s*\.question-modal > h2\s*\{[^}]*padding-bottom:\s*0\.35em;/);
 });
 
+test("multiline formulas reserve space for scripts inside scrolling containers", async () => {
+  const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(css, /\.math-expression\.has-lines\s*\{[^}]*padding-block:\s*0\.18em 0\.35em;/);
+});
+
 async function render(path = "/") {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
   workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}`);
@@ -158,7 +163,7 @@ test("formats generated expressions and previews basis changes", async () => {
   assert.match(questions, /function formatLinearExpression/);
   assert.match(
     page,
-    /generateExercise\(pool, spaceDimension, highestOwnedInstrument, game\.questionHistory\)/,
+    /drawQuestion\(game, spaceDimension\)/,
   );
   assert.match(page, /Remis à zéro/);
   assert.match(page, /Multiplicateur actuel/);
@@ -198,7 +203,7 @@ test("keeps the network diagram consistent with its displayed dimension", async 
   assert.match(page, /<span>e₃<\/span>/);
   assert.match(page, /className=\{`vector-line vector-four/);
   assert.match(page, /<span>e₄<\/span>/);
-  assert.match(page, /Projection visuelle du quatrième vecteur de base e 4/);
+  assert.match(page, /vector-line vector-four.*\n\s*style=.*\n\s*aria-hidden="true"/);
   assert.match(page, /className=\{`forged-vector dimension-\$\{spaceDimension\}`\}/);
   assert.match(page, /"--forge-angle": `\$\{emittedVector\.angle\}deg`/);
   assert.match(page, /"--forge-length": `\$\{emittedVector\.length\}%`/);
@@ -406,19 +411,21 @@ test("uses a separate economy save and preserves the previous save during migrat
     "utf8",
   );
 
-  assert.match(page, /const LEGACY_SAVE_KEY = "reseau-des-espaces-v1"/);
-  assert.match(page, /const SAVE_KEY = "eigenforge-v3"/);
-  assert.match(page, /const PREVIOUS_SAVE_KEY = "eigenforge-v2"/);
+  assert.match(page, /openStorage\(\(\) => window.localStorage\)/);
+  const storage = await readFile(new URL("../app/game-storage.ts", import.meta.url), "utf8");
+  assert.match(storage, /const LEGACY_SAVE_KEY = "reseau-des-espaces-v1"/);
+  assert.match(storage, /const SAVE_KEY = "eigenforge-v3"/);
+  assert.match(storage, /const PREVIOUS_SAVE_KEY = "eigenforge-v2"/);
   const state = await readFile(new URL("../app/save-state.ts", import.meta.url), "utf8");
   assert.match(state, /saveVersion: 3/);
   assert.match(
     state,
     /instrumentIds: INSTRUMENTS\.map\(\(instrument\) => instrument\.id\)/,
   );
-  assert.match(page, /window\.localStorage\.removeItem\(LEGACY_SAVE_KEY\)/);
+  assert.match(page, /replaceGame\(\)/);
 });
 
-test("keeps vertical scrolling while blocking selection and zoom gestures", async () => {
+test("keeps vertical scrolling while limiting zoom guards to rapid actions", async () => {
   const page = await readFile(
     new URL("../app/page.tsx", import.meta.url),
     "utf8",
@@ -444,13 +451,14 @@ test("keeps vertical scrolling while blocking selection and zoom gestures", asyn
     "utf8",
   );
 
-  assert.match(layout, /maximumScale: 1/);
-  assert.match(layout, /userScalable: false/);
-  assert.match(sourceHtml, /maximum-scale=1\.0, user-scalable=no/);
+  assert.doesNotMatch(layout, /maximumScale: 1/);
+  assert.doesNotMatch(layout, /userScalable: false/);
+  assert.doesNotMatch(sourceHtml, /maximum-scale=1\.0, user-scalable=no/);
   assert.match(styles, /touch-action: pan-x pan-y/);
   assert.match(styles, /\.workshop-cycle-navigation button[\s\S]*touch-action: pan-x/);
   assert.match(styles, /user-select: none/);
   assert.match(guards, /gesturestart/);
+  assert.match(guards, /closest\("\.core-button, \.workshop-buy"\)/);
   assert.match(guards, /event\.touches\.length > 1/);
   assert.match(guards, /event\.ctrlKey/);
   assert.match(guards, /"wheel", preventTrackpadZoom/);

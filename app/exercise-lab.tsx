@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   EXERCISE_FAMILIES,
   WORKSHOP_EXERCISE_FAMILIES,
@@ -97,22 +97,6 @@ export default function ExerciseLab() {
   const successRate =
     attempts === 0 ? 0 : Math.round((correctAnswers / attempts) * 100);
 
-  useEffect(() => {
-    const stopGesture = (event: Event) => event.preventDefault();
-    const stopMultiTouch = (event: TouchEvent) => {
-      if (event.touches.length > 1) event.preventDefault();
-    };
-    document.addEventListener("gesturestart", stopGesture, { passive: false });
-    document.addEventListener("gesturechange", stopGesture, { passive: false });
-    document.addEventListener("gestureend", stopGesture, { passive: false });
-    document.addEventListener("touchmove", stopMultiTouch, { passive: false });
-    return () => {
-      document.removeEventListener("gesturestart", stopGesture);
-      document.removeEventListener("gesturechange", stopGesture);
-      document.removeEventListener("gestureend", stopGesture);
-      document.removeEventListener("touchmove", stopMultiTouch);
-    };
-  }, []);
 
   function nextQuestion(
     nextSector = sector,
@@ -416,7 +400,7 @@ export default function ExerciseLab() {
             </div>
           </div>
           <div className="lab-live-note">
-            <span className="status-dot">Synchronisé</span>
+            <span className="status-dot">Session locale</span>
             <p>
               Les résultats restent locaux à cette session et ne modifient pas
               ta partie.

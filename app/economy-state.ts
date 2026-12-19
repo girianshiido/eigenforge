@@ -81,6 +81,16 @@ export function maxAffordableWorkshopQuantity(s: EconomyState, i: number) {
   return n;
 }
 export const pendingGate = (s: EconomyState) => EDUCATIONAL_GATES.find(c => c === frontierCycle(s.highestWorkshop) + 1 && (s.gateValidations[c]?.length ?? 0) < 3);
+// The last validation must cover a second workshop. Keep existing completed
+// gates untouched, including ones earned under the old three-task rule.
+export function eligibleGateTask(s: EconomyState, gate: number, workshopId: string, taskId: string) {
+  const i = instrumentIndex(workshopId);
+  const keys = s.gateValidations[gate] ?? [];
+  if (!(i >= (gate - 2) * 4 && i < (gate - 1) * 4 && s.instruments[i] > 0)) return false;
+  if (keys.length >= 3 || keys.includes(workshopId + "/" + taskId)) return false;
+  return keys.length < 2 || keys.some(k => !k.startsWith(workshopId + "/"));
+}
+
 export function workshopGateProgress(s: EconomyState, i: number) {
   const c = Math.floor(i / 4) + 1;
   // An existing workshop is never relocked during migration or reconstruction.
@@ -127,10 +137,8 @@ export function applyEconomicAnswer<T extends EconomyState>(s: T, q: AnswerQuest
   const gateValidations = { ...s.gateValidations };
   const gate = pendingGate(s);
   if (correct && gate && q.workshopId && q.taskKind) {
-    const i = instrumentIndex(q.workshopId);
-    if (i >= (gate - 2) * 4 && i < (gate - 1) * 4 && i <= s.highestWorkshop) {
-      const key = `${q.workshopId}/${q.taskKind}`;
-      gateValidations[gate] = [...new Set([...(gateValidations[gate] ?? []), key])].slice(0, 3);
+    if (eligibleGateTask(s, gate, q.workshopId, q.taskKind)) {
+      gateValidations[gate] = [...(gateValidations[gate] ?? []), q.workshopId + "/" + q.taskKind];
     }
   }
   return { ...creditIncome(s, reward), gateValidations, streak, boostUntil,

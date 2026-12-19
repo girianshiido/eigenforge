@@ -1,3 +1,4 @@
+import { numericDistractors } from "./distractors.ts";
 import { recallWeight, type PracticeHistory } from "./question-review.ts";
 import { WORKSHOP_EXERCISE_FAMILIES } from "./workshop-exercises/index.ts";
 import type { Audit } from "./workshop-exercises/core.ts";
@@ -7,6 +8,7 @@ export type Sector = "vectors" | "bases" | "applications" | "matrices";
 
 export type Question = {
   id: string;
+  familyId?: string;
   workshopId?: string;
   audit?: Audit;
   taskKind?: string;
@@ -3135,7 +3137,7 @@ function variation(
 ): Question {
   const family = BASE_EXERCISE_FAMILIES.find((item) => item.id === familyId);
   if (!family) throw new Error("Famille inconnue : " + familyId);
-  const reference = family.generate(3);
+
   return {
     id: familyId + "-TASK-" + mode + "-" + Date.now() + "-" + randomInt(100, 999),
     taskKind: "task-" + mode,
@@ -3146,8 +3148,8 @@ function variation(
     formula,
     choices: choices(answer, distractors),
     explanation,
-    geometry: geometry ?? reference.geometry,
-    trap: trap ?? reference.trap,
+    geometry: geometry ?? "",
+    trap: trap ?? "",
   };
 }
 
@@ -3161,7 +3163,7 @@ function numericVariation(
 ) {
   return variation(
     familyId, mode, prompt, formula, String(answer),
-    [String(answer + 1), String(answer - 1), String(answer + 2)],
+    numericDistractors(prompt, answer),
     explanation,
   );
 }
@@ -3729,18 +3731,30 @@ const VARIANT_FAMILY_IDS = new Set([
   "matrix-self-adjoint", "matrix-spectral-theorem", "matrix-positivity",
 ]);
 
+// Game reviews can target a specific transversal variant. The free lab keeps
+// its original weighted mix (including spaced recall of course facts).
+export function legacyRoutes(id: string) {
+  const count = !VARIANT_FAMILY_IDS.has(id) ? 1 : id === "matrix-characteristic-polynomial" ? 5 : 3;
+  return Array.from({ length: count }, (_, mode) => ({
+    mode, id: mode ? "task-" + mode : "core", recallKey: RECALL_TASKS[id]?.[mode],
+  }));
+}
+
+export function legacyQuestion(familyId: string, mode: number, dimension: number, history?: PracticeHistory): Question {
+  const family = BASE_EXERCISE_FAMILIES.find(f => f.id === familyId);
+  if (!family) throw new Error("Famille inconnue : " + familyId);
+  const q = mode === 0 ? family.generate(dimension, history) : supplementalQuestion(familyId, mode, dimension);
+  return { ...q, familyId, taskKind: mode === 0 ? "core" : q.taskKind };
+}
+
 export const LEGACY_EXERCISE_FAMILIES: readonly ExerciseFamily[] =
   BASE_EXERCISE_FAMILIES.map((family) => ({
     ...family,
     generate: (spaceDimension, history) => {
       if (!VARIANT_FAMILY_IDS.has(family.id)) return family.generate(spaceDimension, history);
-      const variantCount = family.id === "matrix-characteristic-polynomial" ? 5 : 3;
-      const mode = weightedIndex(Array.from({ length: variantCount }, (_, index) => {
-        const key = RECALL_TASKS[family.id]?.[index];
-        return key ? recallWeight(key, history) : 1;
-      }));
-      if (mode === 0) return { ...family.generate(spaceDimension, history), taskKind: "core" };
-      return supplementalQuestion(family.id, mode, spaceDimension);
+      const mode = weightedIndex(legacyRoutes(family.id).map(({ recallKey }) =>
+        recallKey ? recallWeight(recallKey, history) : 1));
+      return legacyQuestion(family.id, mode, spaceDimension, history);
     },
   }));
 

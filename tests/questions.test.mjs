@@ -38,14 +38,16 @@ import {
 } from "../app/question-generator.ts";
 
 function assertWellFormed(question) {
-  assert.equal(question.choices.length, 4);
+  const binary = question.workshopId && question.choices.length === 2;
+  assert.equal(question.choices.length, binary ? 2 : 4);
+  if (binary) assert.match(question.choices.map(c => c.text).sort().join("|"), /^(Non\.\|Oui\.|-1\|1|0\|1)$/);
   assert.equal(
     question.choices.filter((choice) => choice.correct).length,
     1,
   );
   assert.equal(
     new Set(question.choices.map((choice) => choice.text)).size,
-    4,
+    question.choices.length,
   );
   assert.doesNotMatch(
     JSON.stringify(question),

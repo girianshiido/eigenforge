@@ -1,3 +1,5 @@
+import { restorePending } from "./adaptive-practice.ts";
+import type { Question } from "./question-generator.ts";
 import { INSTRUMENTS, INVARIANT_PROTOCOLS } from "./game-economy.ts";
 import { LEGACY_INSTRUMENT_IDS, INVARIANT_PROTOCOLS as LEGACY_PROTOCOLS, WORKSHOP_MODULES, legacyWorkshopModules, workshopMasteryThreshold } from "./game-balance.ts";
 import { restoreWallet } from "./economy-state.ts";
@@ -16,6 +18,7 @@ export type GameState = {
   instrumentModules: number[][];
   instrumentMasteries: number[];
   mastery: Record<Sector, number>;
+  pendingQuestion: Question | null;
   questionHistory: PracticeHistory;
   correctAnswers: number;
   anomalies: number;
@@ -49,6 +52,7 @@ export const INITIAL_STATE: GameState = {
   ),
   instrumentMasteries: INSTRUMENTS.map(() => 0),
   mastery: { vectors: 0, bases: 0, applications: 0, matrices: 0 },
+  pendingQuestion: null,
   questionHistory: emptyPracticeHistory(),
   correctAnswers: 0,
   anomalies: 0,
@@ -145,8 +149,8 @@ export function restoreState(raw: string | null): GameState {
       gateValidations: Object.fromEntries([4, 8, 12, 15, 17].map(c => [c,
         Array.isArray(saved.gateValidations?.[c]) ? [...new Set(saved.gateValidations[c].filter(x => typeof x === "string"))].slice(0, 3) : [],
       ])),
-      streak: 0,
-      boostUntil: 0,
+      streak: saved.streak === 1 || saved.streak === 2 ? saved.streak : 0,
+      boostUntil: Number.isFinite(saved.boostUntil) ? Math.min(saved.boostUntil!, Date.now() + 60_000) : 0,
       nextAutomaticAt: 0,
       automationEnabled: [saved.automationEnabled?.[0] !== false, saved.automationEnabled?.[1] !== false],
       runTotal: Number.isFinite(saved.runTotal) ? Math.max(0, saved.runTotal ?? 0) : 0,
@@ -169,6 +173,7 @@ export function restoreState(raw: string | null): GameState {
         applications: Math.min(100, Math.max(0, Number(saved.mastery?.applications) || 0)),
         matrices: Math.min(100, Math.max(0, Number(saved.mastery?.matrices) || 0)),
       },
+      pendingQuestion: saved.anomalies && saved.anomalies >= 1 ? restorePending(saved.pendingQuestion, instruments) : null,
       questionHistory: restorePracticeHistory(saved.questionHistory),
       correctAnswers: Number.isFinite(saved.correctAnswers) ? Math.max(0, Math.floor(saved.correctAnswers ?? 0)) : 0,
       anomalies: Math.min(3, Math.max(0, Math.floor(Number(saved.anomalies) || 0))),
