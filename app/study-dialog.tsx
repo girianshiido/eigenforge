@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { sound } from "./sound";
 import MathExpression from "./math-expression";
 import { useDialogFocus } from "./use-dialog-focus";
 import type { Session } from "./study";
@@ -28,6 +29,8 @@ export function StudyDialog({ session, close, record }: {
   function choose(i: number) {
     if (answered) return;
     const updated = [...answers, i];
+    const correct = q.choices[i].correct;
+    sound.play(!correct ? "wrong" : last && updated.every((a,n) => questions[n].choices[a].correct) && updated.length >= 3 ? "streak" : "correct");
     setAnswers(updated);
     record(step, updated);
   }

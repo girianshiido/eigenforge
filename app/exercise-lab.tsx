@@ -12,6 +12,8 @@ import {
 import { advanced } from "./workshop-exercises/advanced";
 import { advancedQuestion } from "./study";
 import MathExpression from "./math-expression";
+import SoundControls from "./sound-controls";
+import { sound } from "./sound";
 import ThemeToggle from "./theme-toggle";
 import { useInteractionGuards } from "./use-interaction-guards";
 import { emptyPracticeHistory, recordQuestionShown, recordQuestionAnswer, type PracticeHistory } from "./question-review";
@@ -144,6 +146,7 @@ export default function ExerciseLab() {
   function chooseAnswer(index: number) {
     if (answered) return;
     const correct = question.choices[index].correct;
+    sound.play(!correct ? "wrong" : streak >= 2 ? "streak" : "correct");
     setPracticeHistory((history) => recordQuestionAnswer(history, question, correct));
     setAnswerIndex(index);
     setAttempts((value) => value + 1);
@@ -173,6 +176,7 @@ export default function ExerciseLab() {
           </span>
         </a>
         <div className="lab-topbar-actions">
+          <SoundControls />
           <ThemeToggle />
           <a className="lab-game-link" href="../">
             <span aria-hidden="true">←</span>

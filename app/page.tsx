@@ -31,6 +31,8 @@ import { recordStudy, type Session } from "./study";
 import { GateSteps, LearningPanel } from "./learning-panel";
 import { useDialogFocus } from "./use-dialog-focus";
 import MathExpression from "./math-expression";
+import SoundControls from "./sound-controls";
+import { sound, type SoundCue } from "./sound";
 import ThemeToggle from "./theme-toggle";
 import { formatNumber, formatCount, formatDecimal } from "./format-number";
 import { useInteractionGuards } from "./use-interaction-guards";
@@ -296,21 +298,32 @@ export default function Home() {
       setIsEmitting(true);
       window.setTimeout(() => setIsEmitting(false), 760);
     });
+    sound.play("emit");
     setGame(previous => emitCoordinates(previous, Date.now()));
   }
 
+  function audibleAction(action: (s: GameState) => GameState, cue: SoundCue) {
+    const previous = latestGame.current;
+    const next = action(previous);
+    if (next === previous) return;
+    latestGame.current = next;
+    setGame(next);
+    sound.play(cue);
+  }
   function buyInstrument(index: number, requestedAmount: PurchaseAmount) {
-    setGame(previous => purchaseWorkshop(previous, index, requestedAmount === "max"
-      ? maxAffordableWorkshopQuantity(previous, index) : requestedAmount));
+    const previous = latestGame.current;
+    const cycle = !previous.instruments[index] && index % 4 === 0;
+    audibleAction(s => purchaseWorkshop(s, index, requestedAmount === "max"
+      ? maxAffordableWorkshopQuantity(s, index) : requestedAmount), cycle ? "cycle" : "build");
   }
   function buyWorkshopModule(index: number, moduleIndex: number) {
-    setGame(previous => purchaseModule(previous, index, moduleIndex));
+    audibleAction(s => purchaseModule(s, index, moduleIndex), "upgrade");
   }
   function buyWorkshopMastery(index: number) {
-    setGame(previous => purchaseMastery(previous, index));
+    audibleAction(s => purchaseMastery(s, index), "upgrade");
   }
   function buyProtocol(index: number) {
-    setGame(previous => purchaseProtocol(previous, index));
+    audibleAction(s => purchaseProtocol(s, index), "upgrade");
   }
 
   function openAnomaly() {
@@ -327,6 +340,7 @@ export default function Home() {
   function chooseAnswer(index: number) {
     if (!question || answer) return;
     const isCorrect = question.choices[index].correct;
+    sound.play(!isCorrect ? "wrong" : game.streak >= 2 ? "streak" : "correct");
     const reward = questionReward(game, isCorrect);
     setAnswer({ choice: index, correct: isCorrect, reward, gate });
     setGame(previous => finishPractice(previous, index, Date.now()));
@@ -376,7 +390,7 @@ export default function Home() {
   const unlocked = answer?.gate && game.gateValidations[answer.gate]?.length === 3;
 
   function changeBasis() {
-    setGame(previous => changeGameBasis(previous, Date.now()));
+    audibleAction(s => changeGameBasis(s, Date.now()), "basis");
     setConfirmBasisChange(false);
     setActiveTab("network");
     setExpandedWorkshop(null);
@@ -524,6 +538,7 @@ export default function Home() {
 
         <div className="topbar-actions">
           <AppActions save={saveBeforeUpdate} />
+          <SoundControls />
           <ThemeToggle />
           <div className="resource-strip" aria-label="Ressources">
             <div className="resource">
@@ -1634,7 +1649,7 @@ export default function Home() {
       )}
 
       {plan && <RebuildDialog game={game} plan={plan} close={() => setPlan(null)} confirm={() => {
-        setGame(previous => rebuild(previous, plan));
+        audibleAction(s => rebuild(s, plan), "build");
         setPlan(null);
       }} />}
 

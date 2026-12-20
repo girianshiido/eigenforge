@@ -390,7 +390,7 @@ test("turns invariants into a permanent post-basis progression", async () => {
 
   assert.match(page, /Principes permanents/);
   assert.match(page, /buyProtocol/);
-  assert.match(page, /changeGameBasis\(previous/);
+  assert.match(page, /audibleAction\(s => changeGameBasis\(s/);
   assert.match(page, /basisChangePreview/);
   assert.match(page, /invariantProductionMultiplier/);
   assert.match(page, /basisChangeGain/);

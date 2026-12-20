@@ -79,6 +79,14 @@ linéaire des classes préparatoires MPSI et MP.
   pour maîtriser les exercices ;
 - installation comme application sur Android et iOS, avec icônes dédiées et
   cache hors ligne ;
+- huit bruitages synthétisés : émission, construction, amélioration, réussite,
+  série de réussites, erreur, nouveau cycle et changement de base. Sons actifs
+  à faible volume par défaut, déclenchés uniquement par une action du joueur ;
+  aucune musique, production et achats automatiques silencieux ;
+- menu « Son » dans le jeu et l’exerciceur : coupure, volume et exemple sonore.
+  Préférence locale commune aux deux pages, indépendante des sauvegardes.
+  Aucun fichier audio à télécharger ; les bruitages fonctionnent hors ligne.
+  Les notes s’arrêtent quand la page est masquée ;
 - interface responsive pour ordinateur et téléphone.
 
 ## Version GitHub Pages
